@@ -35,3 +35,14 @@ export function resolvePythonCommand(env = process.env, platform = process.platf
   }
   return candidates[0];
 }
+
+// Managed installations own their default interpreter. Leave source-only
+// launches free to use the system interpreter if there is no managed runtime.
+export function selectBundlePython(env, fallback, platform = process.platform) {
+  const explicit = String(env.SEEKBRAIN_PYTHON || "").trim();
+  if (explicit) return explicit;
+  const active = activePythonEnvironment(env, platform);
+  if (active?.kind === "virtualenv") return active.python;
+  if (active && env.CONDA_DEFAULT_ENV?.trim() !== "base") return active.python;
+  return fallback;
+}

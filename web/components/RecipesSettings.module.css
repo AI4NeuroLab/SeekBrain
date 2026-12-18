@@ -1,0 +1,241 @@
+.panel {
+  height: 100%;
+  overflow: auto;
+  padding: 30px clamp(18px, 5vw, 46px);
+  font-size: 14px;
+  color: var(--text);
+  line-height: 1.5;
+  --line: color-mix(in srgb, var(--border) 68%, transparent);
+}
+.panel h2 {
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0;
+}
+.head,
+.summary,
+.line,
+.expand,
+.tools,
+.fields,
+.actions,
+.error {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.head,
+.line,
+.error {
+  justify-content: space-between;
+}
+.head {
+  margin-bottom: 20px;
+}
+.panel button:not([role="switch"]),
+.panel a {
+  background: none;
+  border: 0;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 6px 8px;
+  border-radius: 7px;
+}
+.panel button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.panel button:not([role="switch"]):enabled:hover,
+.panel a:hover {
+  color: var(--accent);
+}
+.panel :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.panel button.action {
+  border: 1px solid var(--border);
+  padding: 6px 13px;
+  font-weight: 500;
+}
+.panel button.primary,
+.panel button.primary:enabled:hover {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  padding-inline: 15px;
+}
+.group,
+.upload {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin: 0 0 12px;
+}
+.summary {
+  padding: 0 20px 0 0;
+}
+.panel button.expand {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: 15px;
+  padding: 20px 0 20px 20px;
+}
+.panel svg {
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.icon {
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 39px;
+  border-radius: 10px;
+  background: var(--bg-panel);
+  color: var(--accent);
+}
+.icon svg {
+  width: 20px;
+  height: 20px;
+}
+.expand small {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.count {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.list {
+  padding: 0 20px 6px;
+}
+.tools {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  gap: 5px;
+}
+.tools input,
+.upload select {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.tools input {
+  flex: 1;
+}
+.entry {
+  border-top: 1px solid var(--line);
+  padding-block: 8px;
+}
+.panel button.name {
+  text-align: left;
+  overflow-wrap: anywhere;
+  padding: 7px 0;
+  font-size: 14px;
+  flex: 1;
+}
+.name small {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: 5px;
+  white-space: nowrap;
+}
+.panel p,
+.panel pre {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.panel pre {
+  white-space: pre-wrap;
+  padding: 14px;
+  background: var(--bg-panel);
+  border-radius: 8px;
+  max-height: 280px;
+  overflow: auto;
+}
+.upload {
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+.fields {
+  margin: 14px 0;
+  flex-wrap: wrap;
+}
+.fields input {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 13px;
+}
+.fields input::file-selector-button {
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text);
+  padding: 7px;
+  margin-right: 10px;
+  cursor: pointer;
+}
+.actions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+.actions a {
+  margin-right: auto;
+  color: var(--accent);
+}
+.error {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px;
+  background: var(--bg-panel);
+  border-radius: 8px;
+  color: var(--text);
+  margin-bottom: 12px;
+}
+.error button {
+  flex: none;
+  color: var(--accent);
+}
+@media (max-width: 500px) {
+  .summary,
+  .panel button.expand {
+    gap: 9px;
+  }
+  .summary {
+    padding-right: 12px;
+  }
+  .panel button.expand {
+    padding: 16px 0 16px 12px;
+  }
+  .icon {
+    width: 29px;
+    height: 32px;
+  }
+  .list {
+    padding-inline: 11px;
+  }
+  .tools {
+    flex-wrap: wrap;
+  }
+  .tools input {
+    flex-basis: 100%;
+  }
+  .upload {
+    padding: 14px;
+  }
+}

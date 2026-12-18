@@ -13,6 +13,7 @@ import type {
   UserMessage,
 } from "@/lib/types";
 import { isBlockingExtensionUiRequest } from "@/lib/browser-notifications";
+import { onPrimaryModelSaved, saveModelFromChat, waitForModelSave } from "@/lib/primary-model";
 import { normalizeToolCalls } from "@/lib/normalize";
 import { agentStatusUrl, isPromptRejectedError, sendAgentCommand } from "@/lib/agent-client";
 import {
@@ -557,15 +558,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const displayModel = isNew
     ? (newSessionModel ?? newSessionDefaultModel)
     : currentModel ?? (data?.context.messages.length === 0 ? newSessionDefaultModel : null);
-  const contextThinkingLevel = asConcreteThinkingLevel(
-    data?.context.thinkingLevel && data.context.thinkingLevel !== "off"
-      ? data.context.thinkingLevel
-      : null,
-  );
+  const contextThinkingLevel = asConcreteThinkingLevel(data?.context.thinkingLevel);
   const currentThinkingLevel = currentThinkingOverride ?? liveThinkingLevel ?? contextThinkingLevel;
-  const displayThinkingLevel = isNew
+  // A live session reports Pi's clamped execution level. Keep the user's choice
+  // visible through session promotion, history loads and model changes.
+  const displayThinkingLevel = savedDefaultThinkingLevel ?? (isNew
     ? (newSessionThinkingLevel ?? newSessionDefaultThinkingLevel)
-    : currentThinkingLevel ?? (data?.context.messages.length === 0 ? newSessionDefaultThinkingLevel : null);
+    : currentThinkingLevel ?? (data?.context.messages.length === 0 ? newSessionDefaultThinkingLevel : null));
   const composerDraftKey = session?.id ?? newSessionDraftKey ?? undefined;
 
   const syncLiveModel = useCallback((state?: AgentStateResponse) => {
@@ -797,7 +796,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         eventConnectionRef.current?.close();
         eventConnectionRef.current?.maintain(sid);
       }
-      if (!includeState && d.context.thinkingLevel && d.context.thinkingLevel !== "off") {
+      if (!includeState && d.context.thinkingLevel) {
         setLiveThinkingLevel(asConcreteThinkingLevel(d.context.thinkingLevel));
       }
 
@@ -1824,7 +1823,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const handleSend = useCallback(async (message: string, images?: AttachedImage[]) => {
     const trimmedMessage = message.trim();
     if (!trimmedMessage && !images?.length) return;
-    if (agentRunningRef.current || bashRunningRef.current) {
+    if (agentRunningRef.current || bashRunningRef.current || modelSwitchPendingRef.current || waitForModelSave()) {
       restoreSubmission(message, images, composerDraftKey);
       return;
     }
@@ -1904,6 +1903,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         promptRequestStarted = true;
         await sendAgentCommand(sid, {
           type: "prompt",
+          thinkingLevel: defaultThinkingLevelRef.current ?? undefined,
           message,
           ...(piImages?.length ? { images: piImages } : {}),
         });
@@ -1914,6 +1914,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         promptRequestStarted = true;
         await sendAgentCommand(session.id, {
           type: "prompt",
+          thinkingLevel: defaultThinkingLevelRef.current ?? undefined,
           message,
           ...(piImages?.length ? { images: piImages } : {}),
         });
@@ -2059,7 +2060,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     }
   }, [isCompacting, loadContext]);
 
-  const handleModelChange = useCallback(async (provider: string, modelId: string) => {
+  const applySessionModel = useCallback(async (provider: string, modelId: string) => {
     if (isNew) {
       const selectedModel = { provider, modelId };
       newSessionModelOverrideRef.current = selectedModel;
@@ -2076,7 +2077,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       try {
         await sendAgentCommand(sid, { type: "set_model", provider, modelId });
       } catch (e) {
-        console.error("Failed to set model:", e);
+        addNotice({ type: "error", message: `Failed to switch model: ${e instanceof Error ? e.message : String(e)}` });
       }
       return;
     }
@@ -2137,6 +2138,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     const modelsUrl = modelCwd ? `/api/models?cwd=${encodeURIComponent(modelCwd)}` : "/api/models";
     let d: ModelsResponse;
     try {
+      await waitForModelSave();
       const res = await fetch(modelsUrl, signal ? { signal } : undefined);
       if (!res.ok) {
         let detail = "";
@@ -2200,9 +2202,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     }
   }, [isNew, newSessionCwd, session?.cwd]);
 
-  // Picking a model or reasoning level is session-scoped, as in the TUI. The
-  // selectors' star is the explicit Ctrl+S equivalent: it saves the global
-  // default new sessions start with and also selects it for this chat.
   const saveDefaultPreferences = useCallback(async (
     edit: { provider: string; modelId: string } | { thinkingLevel: ConcreteThinkingLevel },
   ) => {
@@ -2224,24 +2223,36 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   }, [newSessionCwd, session?.cwd]);
 
   const reloadModelsQuietly = useCallback(() => {
-    // The star already updated the marker; a failed refresh keeps the old list.
     loadModels().catch(() => {});
   }, [loadModels]);
 
-  const handleSetDefaultModel = useCallback(async (provider: string, modelId: string) => {
+  const [savingModel, setSavingModel] = useState(false);
+  const handleModelChange = useCallback(async (provider: string, modelId: string) => {
+    if (modelSwitchPendingRef.current || waitForModelSave()) return;
+    setSavingModel(true);
     try {
-      await saveDefaultPreferences({ provider, modelId });
+      await saveModelFromChat(saveDefaultPreferences({ provider, modelId }));
+      setNewSessionDefaultModel({ provider, modelId });
+      await applySessionModel(provider, modelId);
     } catch (e) {
-      addNotice({ type: "error", message: `Failed to save default model: ${e instanceof Error ? e.message : String(e)}` });
-      return;
+      addNotice({ type: "error", message: `Failed to save primary model: ${e instanceof Error ? e.message : String(e)}` });
+    } finally {
+      setSavingModel(false);
     }
-    addNotice({ type: "success", message: `Default model: ${provider}/${modelId}` });
-    setNewSessionDefaultModel({ provider, modelId });
-    if (displayModel?.provider !== provider || displayModel?.modelId !== modelId) {
-      await handleModelChange(provider, modelId);
+  }, [addNotice, applySessionModel, saveDefaultPreferences]);
+
+  // A settings edit is already persisted. Apply it once, after any active run,
+  // without rewriting a historical session on every settings dialog close.
+  const [settingsModel, setSettingsModel] = useState<SelectedModel | null>(null);
+  useEffect(() => onPrimaryModelSaved(setSettingsModel), []);
+  useEffect(() => {
+    if (!settingsModel || agentRunning || bashRunning || isCompacting || modelSwitching || savingModel) return;
+    setSettingsModel(null);
+    setNewSessionDefaultModel(settingsModel);
+    if (isNew || displayModel?.provider !== settingsModel.provider || displayModel?.modelId !== settingsModel.modelId) {
+      void applySessionModel(settingsModel.provider, settingsModel.modelId);
     }
-    reloadModelsQuietly();
-  }, [addNotice, displayModel, handleModelChange, reloadModelsQuietly, saveDefaultPreferences]);
+  }, [settingsModel, agentRunning, bashRunning, isCompacting, modelSwitching, savingModel, isNew, displayModel, applySessionModel]);
 
   const handleBuiltinSlashCommand = useCallback(async (text: string): Promise<BuiltinSlashCommandResult> => {
     if (!text.startsWith("/")) return { handled: false };
@@ -2462,45 +2473,28 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     }
   }, [opts.chatInputRef, addNotice]);
 
-  const handleThinkingLevelChange = useCallback(async (level: ThinkingLevelOption) => {
-    if (level === "auto") {
-      thinkingLevelOverrideRef.current = null;
-      setNewSessionThinkingLevel(null);
-      setCurrentThinkingOverride(null);
-      return;
-    }
-    if (isNew) {
-      thinkingLevelOverrideRef.current = level;
-      setNewSessionThinkingLevel(level);
-    } else {
-      setCurrentThinkingOverride(level);
-    }
-    const sid = sessionIdRef.current ?? await ensuringNewSessionRef.current;
-    if (!sid) return;
+  const handleThinkingLevelChange = useCallback(async (level: ConcreteThinkingLevel) => {
+    if (modelSwitchPendingRef.current || waitForModelSave()) return;
+    setSavingModel(true);
     try {
-      await sendAgentCommand(sid, { type: "set_thinking_level", level });
-      if (sessionHookMountedRef.current && sessionIdRef.current === sid) {
-        setLiveThinkingLevel(level);
-        setCurrentThinkingOverride(null);
+      await saveModelFromChat(saveDefaultPreferences({ thinkingLevel: level }));
+      defaultThinkingLevelRef.current = level;
+      setSavedDefaultThinkingLevel(level);
+      if (isNew) {
+        thinkingLevelOverrideRef.current = level;
+        setNewSessionThinkingLevel(level);
+        setNewSessionDefaultThinkingLevel(level);
+      }
+      const sid = sessionIdRef.current ?? await ensuringNewSessionRef.current;
+      if (sid && sessionHookMountedRef.current && sessionIdRef.current === sid) {
+        await sendAgentCommand(sid, { type: "set_thinking_level", level });
       }
     } catch (e) {
-      console.error("Failed to set thinking level:", e);
-      setCurrentThinkingOverride(null);
+      addNotice({ type: "error", message: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setSavingModel(false);
     }
-  }, [isNew]);
-
-  const handleSetDefaultThinkingLevel = useCallback(async (level: ConcreteThinkingLevel) => {
-    try {
-      await saveDefaultPreferences({ thinkingLevel: level });
-    } catch (e) {
-      addNotice({ type: "error", message: `Failed to save default reasoning level: ${e instanceof Error ? e.message : String(e)}` });
-      return;
-    }
-    addNotice({ type: "success", message: `Default reasoning level: ${level}` });
-    setSavedDefaultThinkingLevel(level);
-    if (displayThinkingLevel !== level) await handleThinkingLevelChange(level);
-    reloadModelsQuietly();
-  }, [addNotice, displayThinkingLevel, handleThinkingLevelChange, reloadModelsQuietly, saveDefaultPreferences]);
+  }, [addNotice, isNew, saveDefaultPreferences]);
 
   const handleToolPresetChange = useCallback(async (preset: ToolPreset) => {
     const toolNames = getToolNamesForPreset(preset);
@@ -2926,13 +2920,10 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     data, loading, error, activeLeafId, messages, activeToolResults, entryIds, messageKeys, historyCursor, hasEarlierMessages, earlierTurnCount, streamingStore,
     agentRunning, modelNames, modelList, modelError, modelScopeWarnings, modelThinkingLevels, modelThinkingLevelMaps, newSessionModel, toolPreset, thinkingLevel,
     retryInfo, contextUsage, systemPrompt, forkingEntryId,
-    isCompacting, compactError, compactResult, currentModel, displayModel, modelSwitching, sessionStats, autoCompactionEnabled,
+    isCompacting, compactError, compactResult, currentModel, displayModel, modelSwitching: modelSwitching || savingModel, sessionStats, autoCompactionEnabled,
     slashCommands, slashCommandsLoading, queuedMessages,
     notices: noticeState.visible, extensionDialog, waitingExtensionDialogCount, extensionCustomUi, waitingExtensionCustomUiCount, extensionStatuses, extensionWidgets, respondToExtensionUi, sendExtensionCustomInput,
     isAutoModelSelection: isNew && newSessionModel === null,
-    isAutoThinkingSelection: isNew && newSessionThinkingLevel === null,
-    defaultModel: newSessionDefaultModel,
-    savedDefaultThinkingLevel,
     agentPhase,
     isNew,
     editEntryId,
@@ -2942,7 +2933,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     sessionIdRef, scrollContainerRef,
     lastUserMsgRef, pendingScrollToUserRef, initialScrollDoneRef,
     // Actions
-    handleSend, handleAbort, handleFork, handleNavigate, handleModelChange,
+    handleSend, handleAbort, handleFork, handleNavigate, handleModelChange, reloadModelsQuietly,
     handleCompact, handleSteer, handleFollowUp, handlePromptWithStreamingBehavior, handleAbortCompaction,
     dismissCompactError,
     handleRecallQueue,
@@ -2952,7 +2943,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     cancelEdit: editEntryId ? cancelEdit : undefined,
     addNotice,
     setNoticePaused: setPausedNoticeId,
-    handleToolPresetChange, handleThinkingLevelChange, handleSetDefaultModel, handleSetDefaultThinkingLevel, loadTools, loadSlashCommands, setActiveLeafId, setData, setMessages, loadContext,
+    handleToolPresetChange, handleThinkingLevelChange, loadTools, loadSlashCommands, setActiveLeafId, setData, setMessages, loadContext,
     scrollToBottom, scrollUserMsgToTop, scrollToMessage,
     dispatch, setAgentRunning, setForkingEntryId,
     bashRunning, pendingBash,

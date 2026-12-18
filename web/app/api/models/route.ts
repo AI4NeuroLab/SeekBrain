@@ -9,7 +9,8 @@ import {
   withSafeModelLoadFailure,
   type ModelsData,
 } from "@/lib/models-cache";
-import { orderSelectorModels, resolveVisibleModels, selectInitialModelScope } from "@/lib/model-scope";
+import { syncSavedCatalog } from "@/lib/seekbrain-setup";
+import { orderSelectorModels, resolveEndpointModels, resolveVisibleModels, selectInitialModelScope } from "@/lib/model-scope";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
 import { projectTrustReloadOptions } from "@/lib/project-trust";
 import { rememberProviderModels, withDeferredProviderModels } from "@/lib/deferred-provider-models";
@@ -42,10 +43,10 @@ async function loadModels(cwd: string): Promise<ModelsData> {
   await rememberProviderModels(services.modelRuntime);
   // `enabledModels` supports globs and fuzzy patterns, so resolve it the same
   // way the CLI does instead of comparing pattern strings literally (#307).
-  const scope = await resolveVisibleModels(
-    withDeferredProviderModels(services.modelRuntime),
-    settings.getEnabledModels(),
-  );
+  const endpoint = seekbrain?.primary.provider;
+  const scope = endpoint
+    ? await resolveEndpointModels(services.modelRuntime, endpoint)
+    : await resolveVisibleModels(withDeferredProviderModels(services.modelRuntime), settings.getEnabledModels());
   const { visible, thinkingLevelPins, warnings } = scope;
   modelList = orderSelectorModels(scope).map((m) => ({
     id: m.id,
@@ -70,11 +71,11 @@ async function loadModels(cwd: string): Promise<ModelsData> {
   if (initial.model) {
     defaultModel = { provider: initial.model.provider, modelId: initial.model.id };
   }
-  const defaultThinkingLevel = initial.thinkingLevel
+  const defaultThinkingLevel = seekbrain?.primary.thinking ?? initial.thinkingLevel
     ?? (initial.model
       ? settings.getModelThinkingLevel(initial.model.provider, initial.model.id)
       : undefined)
-    ?? seekbrain?.primary.thinking ?? settings.getDefaultThinkingLevel()
+    ?? settings.getDefaultThinkingLevel()
     ?? null;
 
   return withModelRuntimeError(
@@ -83,7 +84,7 @@ async function loadModels(cwd: string): Promise<ModelsData> {
       modelList,
       defaultModel,
       defaultThinkingLevel,
-      savedDefaultThinkingLevel: settings.getDefaultThinkingLevel() ?? null,
+      savedDefaultThinkingLevel: seekbrain?.primary.thinking ?? settings.getDefaultThinkingLevel() ?? null,
       thinkingLevels,
       thinkingLevelMaps,
       thinkingLevelPins,
@@ -131,7 +132,23 @@ export async function GET(req: Request) {
   }
 
   try {
-    return Response.json(await loadModelsWithCache(cwd, () => loadModels(cwd)));
+    // The CLI can change the active connection outside this server. Its writes
+    // replace files atomically and never visit the Web cache invalidator.
+    let cacheKey = cwd;
+    if (process.env.SEEKBRAIN_PACKAGE_ROOT) {
+      await syncSavedCatalog().catch(() => false);
+      const { homedir } = await import("node:os");
+      const dir = getAgentDir();
+      const files = [resolve(dir, "models.json"), resolve(dir, "auth.json"), resolve(dir, "settings.json"),
+        process.env.SEEKBRAIN_USER_CONFIG || resolve(homedir(), ".config/seekbrain/config.yaml"),
+        resolve(cwd, "seekbrain.config.yaml")];
+      const versions = await Promise.all(files.map(async file => {
+        const info = await stat(file).catch(() => null);
+        return info ? [info.ino, info.mtimeMs, info.size] : null;
+      }));
+      cacheKey += JSON.stringify(versions);
+    }
+    return Response.json(await loadModelsWithCache(cacheKey, () => loadModels(cwd)));
   } catch {
     return Response.json(withSafeModelLoadFailure(EMPTY_MODELS));
   }

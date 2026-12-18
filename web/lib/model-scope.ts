@@ -105,6 +105,13 @@ function assertNoAmbiguousExactPatterns(
   }
 }
 
+// An endpoint is a literal provider, not a glob. Model IDs can contain slashes,
+// and an empty endpoint must not expose a different provider's models.
+export async function resolveEndpointModels(runtime: ModelRuntime, provider: string): Promise<ModelScopeResult> {
+  const visible = (await runtime.getAvailable()).filter(m => m.provider === provider);
+  return { visible, scopedModels: visible.map(model => ({model})), thinkingLevelPins: {}, warnings: [] };
+}
+
 /**
  * Resolve the visible model list for `patterns`.
  *

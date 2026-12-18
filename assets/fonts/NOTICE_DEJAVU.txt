@@ -1,0 +1,4 @@
+Unmodified DejaVu Sans font.
+Source: https://dejavu-fonts.github.io/
+Bitstream Vera font license; DejaVu changes are in the public domain.
+See LICENSE_DEJAVU.txt for the complete copyright and license notice.

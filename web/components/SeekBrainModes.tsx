@@ -10,7 +10,5 @@ export function SeekBrainModes({ mode, onCommand, disabled }: { mode: string; on
         aria-pressed={stripAnsi(mode) === label} disabled={!onCommand || disabled}
         onClick={() => onCommand?.(`/${command}`)}>{label}</button>
     ))}
-    <button type="button" className="extension-status-item extension-status-command" disabled={!onCommand || disabled}
-      onClick={() => onCommand?.("/seekbrain-setup")}>{t("seekbrain.setup")}</button>
   </span>;
 }

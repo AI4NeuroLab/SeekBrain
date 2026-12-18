@@ -9,19 +9,26 @@ layers are applied in this order:
 4. environment variables
 5. CLI/runtime overrides
 
-Secrets do not belong in YAML files. Use Pi auth storage or provider environment
-variables.
+Run `seekbrain setup` to configure the API connection, primary and fast models,
+and research source. Web users can open **Settings → Models** or enter `/setup`
+to configure the connection and model choices.
 
-For initial model and literature configuration, use `seekbrain setup`. The
-Pi-native Settings Card keeps only Providers, Primary/Fast models, and Research
-Source. Multiple simple providers can coexist; each provider has one Official
-or Custom connection. Research Source can be Semantic Scholar, PubMed/PMC,
-Shanghai AI Lab Paper RAG, or None. Advanced routing remains a config-file task.
+The local development launcher `bin/seekbrain-bci` uses
+`~/.config/seekbrain/agent/` for both CLI and Web. It stores credentials in
+`auth.json`, model definitions in `models.json`, preferences in `settings.json`,
+and conversation history under `sessions/`. Keep this directory private.
+To move the installation, stop both interfaces and back up the entire
+`~/.config/seekbrain/` directory. Copying only `config.yaml` omits credentials
+and the model list.
 
-Model credentials remain in Pi auth storage. Semantic Scholar and PubMed keys
-are written atomically to
-`~/.config/seekbrain/literature-credentials.json` with mode `0600`; SeekBrain
-YAML stores only a credential reference. Selecting None disables Research
+`SEEKBRAIN_CODING_AGENT_DIR` overrides the agent directory and takes priority
+over `PI_CODING_AGENT_DIR`. Running `bin/seekbrain.mjs` directly also uses the
+SeekBrain directory when it exists. Older installations without that directory
+retain their original Pi storage.
+
+Keep API keys out of YAML. SeekBrain stores Semantic Scholar and PubMed keys
+in `~/.config/seekbrain/literature-credentials.json` with mode `0600`.
+The YAML file stores only a credential reference. Selecting None disables Research
 Survey and Recipe Crystallization while preserving trajectory recipe matching.
 Deep Research mode remains available with supplied materials and data; its round
 limit is controlled independently by workflow.seekbrain.deep_research.max_rounds.
@@ -117,7 +124,7 @@ to `legacy_resolver` and external literature providers.
 For Semantic Scholar and PubMed, valid associated repositories
 are preferred; remaining slots may use real paper-only analysis recipes without a
 `scripts/` directory. Dependencies and cited repositories are not treated as
-paper code. Shanghai AI Lab continues to use its existing `/queryfull` contract.
+paper code. Literature RAG uses the `/queryfull` endpoint.
 With `paper_source: none`, runtime capability gates override literature features
 off even if stale workflow booleans remain true.
 

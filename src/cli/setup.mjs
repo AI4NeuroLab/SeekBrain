@@ -1,9 +1,12 @@
-import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import lockfile from "proper-lockfile";
+import { endpointUrl, discoverModels, validModelId, officialApi } from "./endpoint.mjs";
+import { rmSync, existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, chmodSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDocument } from "yaml";
-import { ANTHROPIC_RELAY_COMPAT, ensureRelayCompatibility, relayModel } from "./relay-compat.mjs";
+import { ANTHROPIC_RELAY_COMPAT, ensureRelayCompatibility, relayModel, catalogCapabilities, unlistedCapabilities } from "./relay-compat.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const DEFAULT_USER_CONFIG_TEMPLATE = readFileSync(join(PACKAGE_ROOT, "config", "default.yaml"), "utf8");
@@ -53,7 +56,7 @@ const LITERATURE_PROVIDERS = {
     requiresKey: true,
   },
   ailab_rag: {
-    label: "Shanghai AI Lab Paper RAG",
+    label: "Literature RAG",
     defaultBaseUrl: "",
     requiresKey: false,
   },
@@ -65,7 +68,7 @@ const MAINSTREAM_MODELS = {
     "claude-sonnet-5", "claude-sonnet-4-6", "claude-haiku-4-5",
   ],
   openai: [
-    "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna",
+    "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna",
     "gpt-5.6-sol", "gpt-5.6-luna", "gpt-5.6-terra", "gpt-5.5-pro",
     "gpt-5.5", "gpt-5.4-pro", "gpt-5.4", "gpt-5.4-mini",
   ],
@@ -100,7 +103,7 @@ function readYaml(path, fallback = {}) {
 function atomicWrite(path, content, mode) {
   mkdirSync(dirname(path), { recursive: true });
   const temporary = `${path}.tmp-${process.pid}-${Date.now()}`;
-  writeFileSync(temporary, content, "utf8");
+  writeFileSync(temporary, content, { encoding: "utf8", mode: mode ?? 0o600 });
   if (mode !== undefined) chmodSync(temporary, mode);
   renameSync(temporary, path);
 }
@@ -148,8 +151,13 @@ export function relayProviderConfig({ name, baseUrl, api, models, modelIds = [],
     api,
     ...(api === "openai-completions" ? {
       authHeader: true,
-      compat: { supportsDeveloperRole: false, supportsReasoningEffort: false },
-    } : api === "openai-responses" ? { authHeader: true } : {
+      compat: { supportsDeveloperRole: false, supportsReasoningEffort: true,
+        ...(new URL(baseUrl).hostname === "api.deepseek.com" ? {
+          thinkingFormat: "deepseek", supportsStore: false, maxTokensField: "max_tokens",
+          requiresReasoningContentOnAssistantMessages: true,
+        } : {}),
+      },
+    } : api === "openai-responses" ? { authHeader: true } : api === "google-generative-ai" ? {} : {
       compat: { forceAdaptiveThinking: true, supportsEagerToolInputStreaming: false, ...ANTHROPIC_RELAY_COMPAT },
     }),
     models: (models?.map(catalogModel) || modelIds.map((id) => customModel(id, visionModelIds.has(id))))
@@ -225,7 +233,7 @@ export async function collectLiteratureProvider(prompter, env = process.env) {
   const source = await prompter.select("Choose a literature provider", [
     { id: "semantic_scholar", label: "Semantic Scholar - https://api.semanticscholar.org/graph/v1" },
     { id: "pubmed", label: "PubMed/PMC - https://eutils.ncbi.nlm.nih.gov/entrez/eutils" },
-    { id: "ailab_rag", label: "Shanghai AI Lab Paper RAG" },
+    { id: "ailab_rag", label: LITERATURE_PROVIDERS.ailab_rag.label },
     { id: "none", label: "None", description: "Disable Research Survey, Deep Research, and Recipe Crystallization" },
   ], { defaultId: "none" });
   if (source === "none") return { source: "none", label: "None" };
@@ -736,7 +744,9 @@ class SetupManager {
   async snapshot() {
     const configExists = existsSync(this.paths.userConfigPath);
     const config = readYaml(this.paths.userConfigPath, {});
-    const primaryReference = readPrimaryModel(config);
+    const defaults = readJson(this.paths.settingsPath);
+    const primaryReference = readPrimaryModel(config) || (defaults.defaultProvider && defaults.defaultModel
+      ? { provider: defaults.defaultProvider, model: defaults.defaultModel } : undefined);
     const fastReference = readFastModel(config, primaryReference);
     const providers = this.providerEntries();
     const connectedProviders = providers.filter((provider) => provider.mode !== "none" && provider.connected);
@@ -744,7 +754,7 @@ class SetupManager {
     const fast = this.modelState(fastReference);
     const research = this.researchState(config);
     const hasUsableProvider = connectedProviders.length > 0 || Boolean(primary?.available) || Boolean(fast?.available);
-    const missingRequired = !hasUsableProvider || !primaryReference || !research.selected;
+    const missingRequired = !hasUsableProvider || !primaryReference;
     const needsAttention = Boolean(
       (primaryReference && !primary?.available)
       || (fastReference && !fast?.available)
@@ -752,6 +762,7 @@ class SetupManager {
     );
     const status = needsAttention ? "needs_attention" : missingRequired ? "needs_setup" : "ready";
     return {
+      endpoint: this.currentEndpoint(),
       providers,
       connectedProviders,
       primary,
@@ -765,6 +776,219 @@ class SetupManager {
     };
   }
 
+  endpointRevision() {
+    const hash = createHash("sha256");
+    for (const path of [this.paths.userConfigPath, this.paths.modelsPath, this.paths.authPath])
+      hash.update(existsSync(path) ? readFileSync(path) : "").update("\0");
+    return hash.digest("hex");
+  }
+
+  endpointKey(provider) {
+    const auth = readJson(this.paths.authPath)[provider];
+    if (auth?.type === "api_key" && auth.key) return auth.key;
+    const legacy = readJson(this.paths.modelsPath).providers?.[provider]?.apiKey;
+    if (typeof legacy === "string" && !/^[!$]/.test(legacy)) return legacy;
+  }
+
+  async saveEndpoint(options) {
+    return this.withEndpointLock(options.revision, () => this.commitEndpoint(options));
+  }
+
+  async withEndpointLock(revision, commit) {
+    mkdirSync(this.paths.agentDir, { recursive: true });
+    const release = await lockfile.lock(this.paths.modelsPath, {
+      realpath: false, lockfilePath: join(this.paths.agentDir, ".seekbrain-setup.lock"),
+      retries: { retries: 4, minTimeout: 100 },
+    });
+    try {
+      if (revision && revision !== this.endpointRevision())
+        throw new Error("Settings changed. Reload before saving.");
+      return await commit();
+    } finally { await release(); }
+  }
+
+  currentEndpoint() {
+    const primary = readPrimaryModel(readYaml(this.paths.userConfigPath));
+    const provider = primary?.provider || readJson(this.paths.settingsPath).defaultProvider;
+    const entry = readJson(this.paths.modelsPath).providers?.[provider];
+    const api = entry?.api || entry?.models?.find(m => m.id === primary?.model)?.api || "openai-completions";
+    let baseUrl = entry?.baseUrl || "";
+    // Do not render URLs containing embedded credentials from a legacy import.
+    if (baseUrl) {
+      try { endpointUrl(baseUrl, api); } catch { baseUrl = ""; }
+    }
+    const canReuse = Boolean(baseUrl && this.endpointKey(provider));
+    return { revision: this.endpointRevision(), baseUrl, api, provider, canReuse,
+      models: (entry?.models || []).map(({ id, input, reasoning, contextWindow, maxTokens }) =>
+        ({ id, input, reasoning, contextWindow: entry.modelOverrides?.[id]?.contextWindow ?? contextWindow, maxTokens })) };
+  }
+
+  endpointAccess(baseUrl, key) {
+    endpointUrl(baseUrl);
+    const current = this.currentEndpoint();
+    const same = current.baseUrl && current.baseUrl.replace(/\/+$/, "") === baseUrl.replace(/\/+$/, "");
+    if (!key && (!same || !current.canReuse)) throw new Error("Enter an API key for this URL");
+    const credential = key || this.endpointKey(current.provider);
+    return { current, same, credential };
+  }
+
+  async loadEndpoint({ baseUrl, key, api, signal }) {
+    const { current, same, credential } = this.endpointAccess(baseUrl, key);
+    const cached = same ? current.models : [];
+    const official = officialApi(baseUrl);
+    const preferred = api || (same ? current.api : official || "openai-completions");
+    const fallback = preferred === "anthropic-messages" ? "openai-completions" : "anthropic-messages";
+    let denied = false;
+    for (const format of api || official ? [preferred] : [preferred, fallback]) {
+      signal?.throwIfAborted();
+      let result;
+      try {
+        result = await discoverModels({ baseUrl, key: credential, api: format, signal });
+      } catch {
+        signal?.throwIfAborted();
+        break;
+      }
+      if (result.ids.length) return { api: format, ids: result.ids, cached: false };
+      if ([401, 403].includes(result.status)) denied = true;
+      if (result.status === 200) break;
+    }
+    if (denied && (key || !cached.length)) throw new Error("Model listing denied (401/403). Check API key, protocol and permissions.");
+    return { api: preferred, ids: cached.map(m => m.id), cached: true };
+  }
+
+  setCatalog(config, models, api) {
+    const previous = new Map([...(config.seekbrainArchivedModels || []), ...(config.models || [])].map(m => [m.id, m]));
+    const catalog = new Map(this.runtime.getModels(api === "anthropic-messages" ? "anthropic" : api === "google-generative-ai" ? "google" : "openai")
+      .filter(m => m.api === api).map(m => [m.id, m]));
+    config.models = [...models].map(id => {
+      if (previous.has(id)) return previous.get(id);
+      const known = catalogCapabilities(id) ?? catalog.get(id);
+      if (!known) return { ...customModel(id, false), ...unlistedCapabilities(), api };
+      // Only copy capability metadata, never upstream transport settings or headers.
+      return {
+        ...customModel(id, known.input?.includes("image")), reasoning: Boolean(known.reasoning), api,
+        contextWindow: known.contextWindow, maxTokens: known.maxTokens,
+        ...(known.thinkingLevelMap ? { thinkingLevelMap: structuredClone(known.thinkingLevelMap) } : {}),
+      };
+    });
+    // Retain capabilities and overrides for models that later return to the endpoint.
+    const archived = [...previous.values()].filter(m => !models.has(m.id));
+    if (archived.length) config.seekbrainArchivedModels = archived;
+    else delete config.seekbrainArchivedModels;
+  }
+
+  // Refresh only the active provider's catalog. Never rewrite credentials or model choices.
+  async refreshEndpointCatalog(signal) {
+    const current = this.currentEndpoint();
+    if (!current.canReuse) return false;
+    const listing = await this.loadEndpoint({ baseUrl: current.baseUrl, api: current.api, signal });
+    if (listing.cached || !listing.ids.length) return false;
+    return this.withEndpointLock(current.revision, async () => {
+      const settings = readYaml(this.paths.userConfigPath, {});
+      const models = new Set(listing.ids);
+      // A private deployment may allow an explicitly configured ID it does not enumerate.
+      for (const agent of Object.values(settings.agents || {})) {
+        if (agent?.provider === current.provider && validModelId(agent.model)) models.add(agent.model);
+      }
+      const defaults = readJson(this.paths.settingsPath);
+      if (defaults.defaultProvider === current.provider && validModelId(defaults.defaultModel)) models.add(defaults.defaultModel);
+      if (models.size === current.models.length && current.models.every(m => models.has(m.id))) return true;
+      const config = readJson(this.paths.modelsPath).providers[current.provider];
+      this.setCatalog(config, models, current.api);
+      const original = readFileSync(this.paths.modelsPath);
+      try {
+        writeModelsProvider(this.paths.modelsPath, current.provider, config);
+        await this.reload();
+        if ([...models].some(id => !this.runtime.getModel(current.provider, id)))
+          throw new Error("Unable to register the endpoint catalog");
+      } catch (error) {
+        atomicWrite(this.paths.modelsPath, original);
+        await this.reload();
+        throw error;
+      }
+      return true;
+    });
+  }
+
+  async commitEndpoint({ baseUrl, key, api, ids, model, role, fastModel, overrides = [] }) {
+    if (!["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"].includes(api) ||
+        !Array.isArray(ids) || !ids.every(validModelId) || (fastModel && !validModelId(fastModel)))
+      throw new Error("Invalid API format or model list");
+    if (!validModelId(model)) throw new Error("Enter a valid model ID");
+    const { current, same, credential } = this.endpointAccess(baseUrl, key);
+    // Sessions cache the URL but resolve the key by provider ID on each request.
+    // Never give a new destination the credential slot of an existing session.
+    const provider = same && current.canReuse ? current.provider : "seekbrain-endpoint-" + randomUUID();
+    const sameEndpoint = same && current.api === api && current.provider === provider;
+    const loaded = readConfigDocument(this.paths.userConfigPath);
+    const primary = readPrimaryModel(loaded.config);
+    const fast = readFastModel(loaded.config, primary);
+    const models = new Set([...ids, model]);
+    if (role === "fast") {
+      if (!sameEndpoint || !primary) throw new Error("Configure the Primary model first");
+      models.add(primary.model);
+    }
+    const reference = { provider, model };
+    const nextPrimary = role === "fast" ? primary : reference;
+    if (sameEndpoint && fast?.provider === provider) models.add(fast.model);
+    if (fastModel) models.add(fastModel);
+    if (sameEndpoint) for (const existing of current.models) models.add(existing.id);
+    const nextFast = fastModel !== undefined ? (fastModel ? { provider, model: fastModel } : nextPrimary) :
+      role === "fast" ? reference :
+      sameEndpoint && fast?.provider === provider && models.has(fast.model) ? fast : nextPrimary;
+    const config = sameEndpoint ? readJson(this.paths.modelsPath).providers[provider] :
+      relayProviderConfig({ name: "SeekBrain API", baseUrl: endpointUrl(baseUrl, api), api });
+    config.api = api;
+    const migrateKey = sameEndpoint && !!config.apiKey;
+    delete config.apiKey;
+    this.setCatalog(config, models, api);
+    for (const edit of overrides) {
+      const target = config.models.find(m => m.id === edit.id);
+      if (!target) throw new Error("Unknown model");
+      for (const field of ["maxTokens", "contextWindow"]) {
+        if (edit[field] === undefined) continue;
+        if (!Number.isSafeInteger(edit[field]) || edit[field] < 1) throw new Error("Invalid token limit");
+        target[field] = edit[field];
+        if (config.modelOverrides?.[edit.id]) delete config.modelOverrides[edit.id][field];
+      }
+      if (typeof edit.vision === "boolean") target.input = edit.vision ? ["text", "image"] : ["text"];
+      if (typeof edit.reasoning === "boolean") target.reasoning = edit.reasoning;
+    }
+    const backups = [this.paths.modelsPath, this.paths.authPath, this.paths.userConfigPath, this.paths.settingsPath]
+      .map(path => [path, existsSync(path) ? readFileSync(path) : undefined]);
+    try {
+      writeModelsProvider(this.paths.modelsPath, provider, config);
+      await this.reload();
+      if (key || migrateKey) await this.runtime.login(provider, "api_key", { async prompt() { return credential; }, notify() {} });
+      await this.reload();
+      if (!this.runtime.getModel(provider, model) || !this.runtime.hasConfiguredAuth(provider))
+        throw new Error("Model or credentials unavailable after saving");
+      if (!same && /^seekbrain-endpoint(?:-[a-f0-9-]{36})?$/.test(current.provider || "")) {
+        await this.runtime.logout(current.provider);
+        removeModelsProvider(this.paths.modelsPath, current.provider);
+      }
+      if (role === "key") return await this.snapshot();
+      const agents = new Set([...CORE_AGENTS, ...Object.keys(loaded.config.agents || {}).filter(id => id.startsWith("seekbrain_"))]);
+      if (role !== "fast" && (primary?.provider !== provider || primary.model !== model))
+        writeAgentModels(loaded.document, agents, nextPrimary);
+      writeAgentModels(loaded.document, FAST_AGENTS, nextFast);
+      if (!loaded.existed && !loaded.config.literature?.paper_source) {
+        loaded.document.setIn(["workflow", "seekbrain", "research_survey"], false);
+        loaded.document.setIn(["workflow", "seekbrain", "targeted_skill_generate"], false);
+      }
+      atomicWrite(this.paths.userConfigPath, loaded.document.toString(), 0o600);
+      writePrimarySettings(this.paths.settingsPath, nextPrimary);
+      return await this.snapshot();
+    } catch (error) {
+      for (const [path, content] of backups) {
+        if (content === undefined) rmSync(path, { force: true });
+        else atomicWrite(path, content, 0o600);
+      }
+      await this.reload();
+      throw error;
+    }
+  }
+
   async listModels(providerId, options = {}) {
     const entry = this.providerEntry(providerId);
     if (!entry.connected || entry.mode === "none") return [];
@@ -774,7 +998,7 @@ class SetupManager {
     } catch {
       models = [];
     }
-    if (options.requireVision !== false) {
+    if (options.requireVision === true) {
       models = models.filter((model) => (model.input || []).includes("image"));
     }
     const currentModelId = options.current?.provider === entry.runtimeProvider
@@ -868,7 +1092,11 @@ class SetupManager {
     return await this.snapshot();
   }
 
-  async setPrimary(model) {
+  setThinkingPreference(level) {
+    writeThinkingPreference(this.paths.userConfigPath, level);
+  }
+
+  async setPrimary(model, thinkingLevel) {
     if (!this.runtime.getModel(model.provider, model.model)) {
       throw new Error("Model is not available: " + model.provider + "/" + model.model);
     }
@@ -876,6 +1104,7 @@ class SetupManager {
     const oldPrimary = readPrimaryModel(loaded.config);
     const fast = readFastModel(loaded.config, oldPrimary);
     writeAgentModels(loaded.document, CORE_AGENTS, model);
+    if (thinkingLevel) loaded.document.setIn(["agents", "seekbrain", "thinking"], thinkingLevel);
     writeAgentModels(loaded.document, FAST_AGENTS, fast || model);
     if (!loaded.existed && !loaded.config.literature?.paper_source) {
       loaded.document.setIn(["workflow", "seekbrain", "research_survey"], false);
@@ -912,6 +1141,14 @@ class SetupManager {
   }
 }
 
+export function writeThinkingPreference(path, level) {
+  if (!["off", "minimal", "low", "medium", "high", "xhigh", "max"].includes(level))
+    throw new Error("Invalid thinking level");
+  const { document } = readConfigDocument(path);
+  document.setIn(["agents", "seekbrain", "thinking"], level);
+  atomicWrite(path, document.toString());
+}
+
 export async function createSetupManager(options = {}) {
   const paths = setupPaths(options);
   ensureRelayCompatibility(paths);
@@ -922,22 +1159,6 @@ export async function createSetupManager(options = {}) {
     allowModelNetwork: options.allowModelNetwork ?? true,
     modelRefreshTimeoutMs: 4000,
   });
-  // Setup-created relays contain a snapshot of the upstream catalog. Keep
-  // existing model definitions intact, but include newly published models
-  // with their own API metadata (GPT-6 tool calls require Responses).
-  const modelsConfig = readJson(paths.modelsPath, { providers: {} });
-  const relay = modelsConfig.providers?.["openai-relay"];
-  if (relay && ["OpenAI Custom", "OpenAI custom endpoint"].includes(relay.name)) {
-    const existing = new Set((relay.models || []).map((model) => model.id));
-    const additions = runtime.getModels("openai")
-      .filter((model) => !existing.has(model.id))
-      .map(catalogModel);
-    if (additions.length) {
-      relay.models = [...(relay.models || []), ...additions];
-      atomicWrite(paths.modelsPath, JSON.stringify(modelsConfig, null, 2) + "\n", 0o600);
-      await runtime.refresh({ allowNetwork: false });
-    }
-  }
   return new SetupManager(paths, runtime, options);
 }
 

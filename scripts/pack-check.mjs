@@ -7,6 +7,7 @@ const [manifest] = JSON.parse(input);
 const paths = manifest.files.map((entry) => entry.path);
 const required = [
   "bin/seekbrain.mjs",
+  "bin/check-runtime.mjs", "packages/seekbrain-coding-agent/package.json", "packages/seekbrain-plan-agent/src/index.ts", "src/cli/update.mjs",
   "assets/readme/zebrafish-sc-modules-original.png",
   "assets/readme/zebrafish-sc-modules-seekbrain.png",
   "assets/readme/zebrafish-sc-atlas-original.png",
@@ -74,7 +75,7 @@ const forbiddenPrefixes = [
   ".pi/",
   "deprecated/",
   "node_modules/",
-  "packages/",
+  "packages/seekbrain-tools-", "examples/bci-video-demo/", "seekbrain-history/", ".baseline/",
   "extensions/seekbrain/",
   "internagent/",
   "library/",

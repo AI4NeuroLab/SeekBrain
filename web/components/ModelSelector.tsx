@@ -13,6 +13,7 @@ export interface ModelSelectorOption {
 
 interface ModelSelectorProps {
   options: ModelSelectorOption[];
+  onOpen?: () => void;
   value?: { provider: string; modelId: string } | null;
   onChange: (provider: string, modelId: string) => void;
   /** Live sessions can reapply saved metadata by choosing their current model again. */
@@ -47,6 +48,7 @@ export function filterModelOptions(options: ModelSelectorOption[], query: string
 
 export function ModelSelector({
   options,
+  onOpen,
   value,
   onChange,
   onReselect,
@@ -84,7 +86,7 @@ export function ModelSelector({
 
   const currentName = selectedLabel ?? (value
     ? options.find((option) => option.modelId === value.modelId && option.provider === value.provider)?.name ?? value.modelId
-    : emptyLabel ?? (options.length > 0 ? "Select model" : "No models"));
+    : emptyLabel ?? (options.length > 0 ? t("chat.selectModel") : t("chat.noModels")));
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -203,9 +205,10 @@ export function ModelSelector({
         aria-expanded={open}
         aria-busy={busy || undefined}
         disabled={locked}
-        title={busy ? "Switching model" : locked ? currentName : options.length > 0 || onClear ? "Change model" : "No available models"}
+        title={busy ? t("chat.switchingModel") : locked ? currentName : options.length > 0 || onClear ? t("chat.changeModel") : t("chat.noAvailableModels")}
         style={buttonStyle}
         onClick={(event) => {
+          if (!open) onOpen?.();
           const rect = event.currentTarget.getBoundingClientRect();
           setAnchorRect({ top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left, width: rect.width });
           setOpen((current) => {
@@ -292,7 +295,7 @@ export function ModelSelector({
             }}
           >
             {showFilter && (
-              <div style={{ flexShrink: 0, padding: "6px 8px", borderBottom: "1px solid var(--border)" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0, padding: "6px 8px", borderBottom: "1px solid var(--border)" }}>
                 <input
                   value={filter}
                   onChange={(event) => setFilter(event.target.value)}
@@ -318,6 +321,9 @@ export function ModelSelector({
                     fontSize: 11,
                   }}
                 />
+                <span style={{fontSize:11, color:"var(--text-muted)", whiteSpace:"nowrap", fontVariantNumeric:"tabular-nums"}}>
+                  {filter.trim() ? `${filteredOptions.length} / ${options.length}` : options.length}
+                </span>
               </div>
             )}
             <div style={{ minHeight: 0, overflowY: "auto" }}>
@@ -332,13 +338,13 @@ export function ModelSelector({
               )}
               {modelsByProvider.length === 0 ? (
                 <div style={{ padding: "8px 12px", color: "var(--text-dim)", fontSize: 12, whiteSpace: "nowrap" }}>
-                  {filter.trim() ? t("chat.noMatchingModels") : "No available models"}
+                  {filter.trim() ? t("chat.noMatchingModels") : t("chat.noAvailableModels")}
                 </div>
               ) : modelsByProvider.map((group, index) => (
                 <div key={group.provider}>
                   {modelsByProvider.length > 1 && (
                     <div style={{ padding: "6px 12px 4px", borderTop: index > 0 || onClear ? "1px solid var(--border)" : "none", color: "var(--text-dim)", fontSize: 10, fontWeight: 600, letterSpacing: 0, textTransform: "uppercase" }}>
-                      {group.provider}
+                      {group.provider.startsWith("seekbrain-endpoint-") ? "SeekBrain API" : group.provider}
                     </div>
                   )}
                   {group.options.map((option) => {

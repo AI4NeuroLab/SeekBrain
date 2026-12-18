@@ -11,7 +11,6 @@ import { reportFormats, type ReportPdfPolicy } from "./report-pdf-policy.ts";
 import { exportReportPdf } from "../seekbrain/report-pdf-exporter.ts";
 import { PlanResultSchema, FormulationResultSchema, CodeResultSchema, ValidationResultSchema, ReportResultSchema, TaskSchema, checkTasks, type Task, type TaskGraph } from "./interfaces.ts";
 import { inventory, recordOutputs, availableOutputs, sealOutputs, decisionValue, type OutputRecord } from "./outputs.ts";
-import { resolveReportFormat } from "./report-content.ts";
 
 import { deepState, currentRound, newRound, deepNext, deepContext, decisionRequest, snapshotDocument, type StudyRun, type ResearchDecision } from "./deep-research.ts";
 
@@ -21,10 +20,12 @@ export interface ReportTargets { report_path?: string; pdf_path?: string; output
 
 type Stage = "plan" | "formulation" | "code" | "validation" | "report";
 export interface StudyDependencies {
+  directPlanCode?: boolean;
   env?: NodeJS.ProcessEnv;
   runAgent(input: { stage: Stage; run: WorkflowRunContext; workDir: string; prompt: string; schema: unknown; signal?: AbortSignal }): Promise<Json>;
   maxCodeAttempts?: number;
   reportPdfPolicy?: () => Promise<ReportPdfPolicy>;
+  validationEnabled?: () => Promise<boolean>;
 }
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const readJson = async (path: string): Promise<Json> => JSON.parse(await readFile(path, "utf8"));
@@ -58,8 +59,8 @@ export class StudyWorkflow {
 
   async start(input: { cwd: string; projectPath?: string; request: string; userRequest?: UserRequest; referencePaths?: string[]; datasetPaths?: string[]; metadataPath?: string; extraPathInfo?: string; mode?: string; maxRounds?: number; defaultMaxRounds?: number }): Promise<Json> {
     if (!input.request.trim()) throw new Error("A user request is required");
-    const explicit = /(?:output\s*(?:directory|folder|path)|work[_ -]?dir|results?\s*(?:directory|folder)|(?:save|put)\s+(?:the\s+)?(?:results?|files?|outputs?)\s+(?:to|in)|输出(?:目录|文件夹|路径)|结果(?:目录|文件夹|路径)|(?:文件|结果)(?:放|保存)(?:到|在))\s*[:：=]?\s*(?:为|是|到|在)?\s*(?:["'`]([^"'`\n]+)["'`]|([^\s\n,，;；]+))/i.exec(input.request);
-    const root = resolve(input.cwd, explicit?.[1] || explicit?.[2] || (this.dependencies.env ?? process.env).SEEKBRAIN_RUN_ROOT || input.projectPath || `study-${new Date().toISOString().replace(/[:.]/g, "-")}`);
+    const explicit = /(?:output\s*(?:directory|folder|path)|work[_ -]?dir(?:ectory)?\b|results?\s*(?:directory|folder)|(?:save|put)\s+(?:the\s+)?(?:results?|files?|outputs?)\s+(?:to|in)|输出(?:目录|文件夹|路径)|结果(?:目录|文件夹|路径)|(?:文件|结果)(?:放|保存)(?:到|在))\s*[:：=]?\s*(?:为|是|到|在)?\s*(?:["'`]([^"'`\n]+)["'`]|([^\s\n,，;；]+))/i.exec(input.request);
+    const root = resolve(input.cwd, (this.dependencies.env ?? process.env).SEEKBRAIN_RUN_ROOT || explicit?.[1] || explicit?.[2] || input.projectPath || `study-${new Date().toISOString().replace(/[:.]/g, "-")}`);
     const runDir = join(root, ".seekbrain");
     await mkdir(runDir, { recursive: true });
     return this.exclusive({ runDir } as WorkflowRunContext, async () => {
@@ -186,8 +187,9 @@ export class StudyWorkflow {
       if (action === "reuse" && existing.length === targets.length) {
         this.rememberPlanPaths(run, targets, requestKey);
         if (deep) await this.recordRoundPlan(run, targets);
+        if (this.dependencies.directPlanCode) await this.prepareDirectExecution(run);
         await this.saveRun(run);
-        return this.result(run, { plan_path: targets[0], plan_paths: targets, reused: true, next_tool: "seekbrain_formulation_generate" });
+        return this.result(run, { plan_path: targets[0], plan_paths: targets, reused: true, next_tool: this.dependencies.directPlanCode ? "seekbrain_execution_run" : "seekbrain_formulation_generate" });
       }
       if (action === "reuse") action = existing.length ? "revise" : "create";
       const sources = (options.source_paths || (action === "revise" ? existing : [])).map(path => this.requestedPath(run, path));
@@ -200,8 +202,9 @@ export class StudyWorkflow {
       for (const path of paths) { const text = await readFile(path, "utf8"); if (!text.trim()) throw new Error(`Empty plan: ${path}`); if (extname(path).toLowerCase() === ".json") JSON.parse(text); }
       this.rememberPlanPaths(run, paths, requestKey);
       if (deep) await this.recordRoundPlan(run, paths);
+      if (this.dependencies.directPlanCode) await this.prepareDirectExecution(run);
       await this.saveRun(run); await this.event(run, "plan_generated", { paths: paths.map((path: string) => this.storedPath(run, path)), action });
-      return this.result(run, { plan_path: paths[0], plan_paths: paths, next_tool: "seekbrain_formulation_generate" });
+      return this.result(run, { plan_path: paths[0], plan_paths: paths, next_tool: this.dependencies.directPlanCode ? "seekbrain_execution_run" : "seekbrain_formulation_generate" });
     });
   }
 
@@ -261,6 +264,26 @@ export class StudyWorkflow {
       return this.result(run, { graph, formulation_path: this.graphPath(run), next_tool: "seekbrain_execution_run" });
     });
   }
+  /** Runtime bookkeeping for one native Code session; no model task decomposition. */
+  private async prepareDirectExecution(run: WorkflowRunContext): Promise<void> {
+    const plan = await this.planText(run), planHash = hash(plan), deep = deepState(run);
+    let previous: TaskGraph | undefined;
+    try { previous = await this.graph(run); } catch (error: any) { if (error.code !== "ENOENT") throw error; }
+    const id = deep ? `analysis_round_${deep.round}` : "analysis";
+    if (previous?.plan_sha256 === planHash && previous.tasks.some(task => task.id === id)) {
+      if (deep) { currentRound(deep).task_ids = [id]; deep.phase = "execution"; await this.saveRun(run); }
+      return;
+    }
+    const task: Task = { id, instruction: `${await this.context(run)}\n\nRead these analysis plans and carry out the requested analysis: ${JSON.stringify(this.planPaths(run))}`, depends_on: [], status: "pending" };
+    const tasks = deep ? [...(previous?.tasks || []).filter(task => task.id !== id), task] : [task];
+    await atomicWriteJson(this.graphPath(run), { schema_version: 1, plan_sha256: planHash, status: "pending", tasks,
+      ...(deep ? { deep_round: deep.round, current_task_ids: [id] } : {}) });
+    // A changed plan must not silently reuse stale Code outputs as completed work.
+    try { await unlink(this.taskPath(run, id)); } catch (error: any) { if (error.code !== "ENOENT") throw error; }
+    if (deep) { currentRound(deep).task_ids = [id]; deep.phase = "execution"; await this.saveRun(run); }
+    await this.event(run, "direct_execution_prepared", { task_id: id });
+  }
+
   private taskDefinition(task: Task): string { const { status, attempts, reason, run_id, run_dir, output_dir, ...definition } = task; return JSON.stringify(definition); }
 
   async execute(run: WorkflowRunContext, concurrency = 2, signal?: AbortSignal, onProgress?: (progress: Json) => void, userRequest?: UserRequest): Promise<Json> {
@@ -269,13 +292,15 @@ export class StudyWorkflow {
       const deep = deepState(run);
       if (deep && deep.phase !== "execution") return this.result(run, { reused: true });
       if (userRequest) { this.recordUserRequest(run, userRequest); await this.saveRun(run); }
+      if (this.dependencies.directPlanCode) await this.prepareDirectExecution(run);
       const root = this.root(run), graph = await this.graph(run);
+      const validationEnabled = await this.dependencies.validationEnabled?.() ?? false;
       const roundIds = new Set(deep ? currentRound(deep).task_ids : graph.tasks.map(task => task.id));
       const activeTasks = graph.tasks.filter(task => roundIds.has(task.id));
       const plan = await this.planText(run);
       if (graph.plan_sha256 !== hash(plan)) {
         if (deep) { deep.phase = "formulation"; await this.saveRun(run); }
-        return this.result(run, { needs_formulation: true, next_tool: "seekbrain_formulation_generate", message: "Plan changed; re-formulate affected tasks in this same directory." });
+        return this.result(run, { needs_formulation: true, next_tool: this.dependencies.directPlanCode ? "seekbrain_execution_run" : "seekbrain_formulation_generate", message: "Plan changed; re-formulate affected tasks in this same directory." });
       }
       for (const task of activeTasks) {
         if (task.status === "running") task.status = "pending";
@@ -283,7 +308,7 @@ export class StudyWorkflow {
         if (["complete", "partial"].includes(task.status)) {
           const saved = await readJson(this.taskPath(run, task.id));
           const actual = await availableOutputs(root, saved.result?.usable_outputs || []);
-          if (actual.warnings.length) { task.status = "pending"; saved.verify_only = true; saved.repair = actual.warnings.join("\n"); await atomicWriteJson(this.taskPath(run, task.id), saved); }
+          if (actual.warnings.length || (validationEnabled && saved.validation?.decision === "skipped")) { task.status = "pending"; saved.verify_only = !(this.dependencies.directPlanCode && actual.warnings.length); saved.repair = actual.warnings.join("\n"); await atomicWriteJson(this.taskPath(run, task.id), saved); }
           else await this.copyTaskSummary(run, task, !deep && graph.tasks.length === 1 ? root : join(root, "tasks", task.id));
         }
       }
@@ -299,13 +324,26 @@ export class StudyWorkflow {
           for (const task of ready) {
             if (active.size >= concurrency) break;
             const dependency = await this.inputs(run, task);
-            if (dependency.blocked) { task.status = "skipped"; task.reason = dependency.blocked; await save(); continue; }
+            if (dependency.blocked) {
+              task.status = "skipped"; task.reason = dependency.blocked;
+              // Withdraw previously registered results if a resumed dependency is no longer usable.
+              let saved: Json | undefined;
+              try { saved = await readJson(this.taskPath(run, task.id)); } catch { /* never executed */ }
+              if (saved) {
+                if (saved.result) saved.result.usable_outputs = [];
+                saved.validation = { decision: "unusable", issues: [dependency.blocked] };
+                saved.verify_only = false;
+                saved.repair = dependency.blocked;
+                await atomicWriteJson(this.taskPath(run, task.id), saved);
+              }
+              await save(); continue;
+            }
             if (task.condition) {
               const producer = await readJson(this.taskPath(run, task.condition.task_id));
               if (await decisionValue(root, producer.result || {}, task.condition.key) !== task.condition.equals) { task.status = "skipped"; task.reason = `Pilot condition not met: ${task.condition.key}`; await save(); continue; }
             }
             task.status = "running"; task.reason = undefined; await save();
-            const operation = this.runTask(run, task, graph, dependency.inputs, signal, onProgress).then(() => save()).finally(() => active.delete(task.id));
+            const operation = this.runTask(run, task, graph, dependency.inputs, validationEnabled, signal, onProgress).then(() => save()).finally(() => active.delete(task.id));
             active.set(task.id, operation);
           }
           if (active.size) await Promise.race(active.values());
@@ -334,7 +372,7 @@ export class StudyWorkflow {
         const producerPath = input.path ? relative(this.root(run), new PathPolicy(this.root(run)).resolve(resolve(this.root(run), producer.output_dir || ".", input.path))) : undefined;
         if (input.required !== false && !actual.outputs.some(a => (!input.role || a.role === input.role) && (!input.path || a.path === input.path || a.path === producerPath))) return { inputs, blocked: `Required dependency output unavailable: ${id} ${input.role || input.path || ""}` };
       }
-      inputs.push({ task_id: id, outputs: actual.outputs, limits: producer.validation?.limits || [], warnings: actual.warnings });
+      inputs.push({ task_id: id, validation: producer.validation, outputs: actual.outputs, limits: producer.validation?.limits || [], warnings: actual.warnings });
     }
     return { inputs };
   }
@@ -357,7 +395,7 @@ export class StudyWorkflow {
     }
   }
 
-  private async runTask(parent: WorkflowRunContext, task: Task, graph: TaskGraph, inputs: Json[], signal?: AbortSignal, onProgress?: (progress: Json) => void): Promise<void> {
+  private async runTask(parent: WorkflowRunContext, task: Task, graph: TaskGraph, inputs: Json[], validationEnabled: boolean, signal?: AbortSignal, onProgress?: (progress: Json) => void): Promise<void> {
     const root = this.root(parent), statePath = this.taskPath(parent, task.id), runDir = dirname(statePath);
     await mkdir(runDir, { recursive: true });
     const workDir = !deepState(parent) && graph.tasks.length === 1 ? root : join(root, "tasks", task.id);
@@ -374,7 +412,7 @@ export class StudyWorkflow {
       const maxAttempts = this.dependencies.maxCodeAttempts || 3;
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         signal?.throwIfAborted(); task.attempts = (task.attempts || 0) + 1;
-        await progress(state.verify_only ? "validation_resumed" : "code_started");
+        await progress(state.verify_only ? (validationEnabled ? "validation_resumed" : "code_reused") : "code_started");
         const before = await inventory(workDir, root);
         const payload = state.verify_only ? { summary: state.execution?.summary || "Reusing completed computation" } : await this.dependencies.runAgent({ stage: "code", run, workDir, schema: CodeResultSchema, signal,
           prompt: `${instruction}\n\nExisting outputs: ${JSON.stringify(state.result?.outputs || [])}\nRepair feedback: ${state.repair || ""}\nInspect existing results before computing; reuse complete results and repair only affected code/rendering. Return actual output paths; no fixed filenames, separate conclusion or mandatory statistics JSON.` });
@@ -386,6 +424,19 @@ export class StudyWorkflow {
           if (signal?.aborted) throw new Error("Task interrupted");
           state.repair = `Execution incomplete: ${payload.__agent?.error || "unknown error"}. Inspect and reuse existing outputs before a local repair.`;
           throw new Error(state.repair);
+        }
+        if (!validationEnabled) {
+          state.validation = { decision: "skipped", reason: "Disabled by workflow.seekbrain.validation.enabled", issues: [], limits: ["Scientific validation was disabled; these results have not been independently reviewed."] };
+          state.verify_only = false;
+          state.repair = undefined;
+          state.result.usable_outputs = recorded.outputs.filter(output => output.kind !== "log");
+          await sealOutputs(root, state.result.usable_outputs);
+          await persist();
+          await progress("validation_skipped");
+          task.status = state.result.usable_outputs.length ? "complete" : "partial";
+          task.reason = state.result.usable_outputs.length ? undefined : "Execution completed without usable outputs";
+          await progress("task_completed");
+          return;
         }
         await progress("validation_started");
         state.verify_only = true;
@@ -453,9 +504,9 @@ export class StudyWorkflow {
       if (userRequest) { this.recordUserRequest(run, userRequest); await this.saveRun(run); }
       const deep = deepState(run);
       if (deep && ["decision", "export", "complete"].includes(deep.phase)) return this.result(run, { reused: true, report: run.state.report });
-      const root = this.root(run), bundle = await this.evidence(run), reportDir = join(run.runDir, "reports", randomUUID());
+      const root = this.root(run), reportDir = join(run.runDir, "reports", randomUUID());
       await mkdir(reportDir, { recursive: true });
-      const evidencePath = join(reportDir, "evidence.json"); await atomicWriteJson(evidencePath, bundle);
+      const evidencePath = join(reportDir, "evidence.json");
       const previousReport = deep && run.state.report ? { ...run.state.report } : undefined;
       const pdfPolicy = await this.pdfPolicy();
       const formats = reportFormats(targets.output_formats || (deep ? run.state.report?.formats : undefined), pdfPolicy);
@@ -464,7 +515,27 @@ export class StudyWorkflow {
       const pdfPath = targets.pdf_path ? this.requestedPath(run, targets.pdf_path) : deep && run.state.report?.pdf_target ? resolve(root, run.state.report.pdf_target) : markdownTarget.replace(/\.md$/i, ".pdf");
       if (formats.includes("pdf") && extname(pdfPath).toLowerCase() !== ".pdf") throw new Error("PDF output must use the .pdf extension.");
       await mkdir(dirname(markdownTarget), { recursive: true });
-      const format = resolveReportFormat([run.state.original_request, ...(run.state.user_updates || []), goal || ""].join("\n"), formatOverrides || (deep ? run.state.report?.format : undefined));
+      // Code may have written a draft at the requested report path. It is not
+      // computational evidence and must not invalidate Code when Report replaces it.
+      if (this.dependencies.directPlanCode) {
+        const reportTargets = new Set([resolve(markdownTarget), resolve(pdfPath)]);
+        for (const task of (await this.graph(run)).tasks) {
+          let saved: Json;
+          try { saved = await readJson(this.taskPath(run, task.id)); } catch (error: any) { if (error.code === "ENOENT") continue; throw error; }
+          if (!saved.result) continue;
+          let changed = false;
+          for (const key of ["outputs", "usable_outputs"]) {
+            const previous = saved.result[key] || [];
+            const retained = previous.filter((output: Json) => !reportTargets.has(resolve(root, output.path)));
+            if (previous.length !== retained.length) { saved.result[key] = retained; changed = true; }
+          }
+          if (changed) await atomicWriteJson(this.taskPath(run, task.id), saved);
+        }
+      }
+      const bundle = await this.evidence(run);
+      await atomicWriteJson(evidencePath, bundle);
+      // ModelScope task report: the prompt supplies structure; only explicit overrides add constraints.
+      const format = { ...(formatOverrides || (deep ? run.state.report?.format : undefined) || {}) };
       // Only the current target is invalidated; other named reports remain intact.
       if (formats.includes("pdf")) await unlink(pdfPath).catch(error => { if (error.code !== "ENOENT") throw error; });
       if (run.state.report && resolve(root, run.state.report.path) === markdownTarget) {
@@ -472,7 +543,7 @@ export class StudyWorkflow {
       }
       const reportRun = { ...run, runDir: reportDir };
       const result = await this.dependencies.runAgent({ stage: "report", run: reportRun, workDir: root, schema: ReportResultSchema, signal,
-        prompt: `${await this.context(run)}\n\nPlans: ${JSON.stringify(this.planPaths(run))}\nReport goal: ${goal || "Follow the original request."}\nReport format: ${JSON.stringify(format)}\n${deep ? `Update a cumulative report using the previous report at ${previousReport?.path || "none"} and all still-valid evidence across rounds. Reuse verified background, methods and references when applicable; revise conclusions when evidence changes. Clearly distinguish unresolved limitations and exploratory follow-up. This round produces Markdown; any enabled PDF export happens only after the research decision is finish.\n` : ""}Current evidence and progress:\n${JSON.stringify(bundle)}\nRead actual files against the output root. Unreviewed/invalid outputs support progress explanations only, never scientific findings. Write the report Markdown to this exact path: ${markdownTarget}\nUse absolute figure links for an internal draft outside the output root's display location. Finalize the exact report_path. ${formats.includes("pdf") ? `The program renders PDF to ${pdfPath}; do not render it yourself.` : "PDF output is disabled for this report. Finish after writing Markdown; do not generate a PDF."} References and conclusions belong here, not in execution tasks.` });
+        prompt: `${await this.context(run)}\n\nPlans: ${JSON.stringify(this.planPaths(run))}\nReport goal: ${goal || "Follow the original request."}\nExplicit report format overrides: ${JSON.stringify(format)}\n${deep ? `Update a cumulative report using the previous report at ${previousReport?.path || "none"} and all still-valid evidence across rounds. Reuse verified background, methods and references when applicable; revise conclusions when evidence changes. Clearly distinguish unresolved limitations and exploratory follow-up. This round produces Markdown; any enabled PDF export happens only after the research decision is finish.\n` : ""}Current evidence and progress:\n${JSON.stringify(bundle)}\nRead actual files against the output root. Outputs with validation.decision=skipped may support findings, but explicitly state that independent scientific validation was disabled and retain their limitations. Other unreviewed/invalid outputs support progress explanations only, never scientific findings. Write the report Markdown to this exact path: ${markdownTarget}\nUse absolute figure links for an internal draft outside the output root's display location. Finalize the exact report_path. ${formats.includes("pdf") ? `The program renders PDF to ${pdfPath}; do not render it yourself.` : "PDF output is disabled for this report. Finish after writing Markdown; do not generate a PDF."} References and conclusions belong here, not in execution tasks.` });
       const path = resolve(root, result.report_path || markdownTarget);
       if (path !== markdownTarget) throw new Error("Report was not written to the requested path");
       if (!agentEnded(result) || !(await readFile(path, "utf8")).trim()) throw new Error(result.__agent?.error || "No completed report is available");
@@ -531,7 +602,7 @@ export class StudyWorkflow {
     const state = deepState(run)!, round = currentRound(state);
     round.plan_paths = paths.map(path => this.storedPath(run, path));
     round.plan_snapshots = await Promise.all(paths.map((path, index) => snapshotDocument(run, state.round, path, `plan-${index + 1}${extname(path)}`)));
-    state.phase = "formulation";
+    state.phase = this.dependencies.directPlanCode ? "execution" : "formulation";
   }
 
   private async pdfPolicy(): Promise<ReportPdfPolicy> {

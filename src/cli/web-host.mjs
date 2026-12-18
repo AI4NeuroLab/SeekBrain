@@ -14,3 +14,9 @@ export async function loadSeekBrainModules(root) {
   return { root, register: entry.default, createConfigService: config.createConfigService,
     withModelEnvironment: scoped.withModelEnvironment, ensureRelayCompatibility: relay.ensureRelayCompatibility };
 }
+
+export async function loadRecipeLibrary(root) {
+  const path = join(root, "package.json");
+  const jiti = createRequire(path)("jiti").createJiti(path);
+  return jiti.import(join(root, "src/extension/runtime/shared/recipe-library.ts"));
+}

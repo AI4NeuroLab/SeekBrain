@@ -1,6 +1,7 @@
 export const SETTINGS_SECTION_VALUES = [
   "general",
   "models",
+  "recipes",
   "skills",
   "agents",
   "plugins",
@@ -80,6 +81,8 @@ export function getLastSettingsSection(
   try {
     const section = readState(storage).section;
     if (!isSettingsSection(section)) return "general";
+    if (section === "skills") return "recipes";
+    if (section !== "models" && section !== "recipes") return "general";
     return settingsSectionRequiresProject(section) && !cwd ? "general" : section;
   } catch {
     return "general";

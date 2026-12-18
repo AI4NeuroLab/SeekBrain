@@ -9,7 +9,7 @@ import { isDeepStrictEqual } from "util";
 import { validateAgentImages } from "./image-attachments";
 import { invalidateModelsCache } from "./models-cache";
 import { invalidateModelRuntimeWithExtensions } from "./model-runtime";
-import { resolveVisibleModels, selectInitialModelScope } from "./model-scope";
+import { resolveEndpointModels, resolveVisibleModels, selectInitialModelScope } from "./model-scope";
 import { findDeferredModel, findDeferredStartupModel, rememberProviderModels } from "./deferred-provider-models";
 import { isBlockingExtensionUiRequest } from "./extension-ui-queue";
 import {
@@ -129,6 +129,7 @@ type ExtensionCommandContextActionsLike = {
 };
 
 type AgentSessionWrapperOptions = {
+  requestedThinkingLevel?: ThinkingLevel;
   exactSystemPrompt?: () => string;
   chatOnly?: boolean;
   onAgentRunComplete?: AgentRunCompleteListener;
@@ -327,6 +328,7 @@ export class AgentSessionWrapper {
   private extensionsBound = false;
   private extensionBindingPromise: Promise<void> | null = null;
   private extensionBindingError: unknown = null;
+  private requestedThinkingLevel?: ThinkingLevel;
   private readonly exactSystemPrompt?: () => string;
   private readonly chatOnly: boolean;
   private readonly onAgentRunComplete?: AgentRunCompleteListener;
@@ -355,6 +357,7 @@ export class AgentSessionWrapper {
     public readonly inner: AgentSessionLike,
     options: AgentSessionWrapperOptions = {},
   ) {
+    this.requestedThinkingLevel = options.requestedThinkingLevel;
     this.exactSystemPrompt = options.exactSystemPrompt;
     this.chatOnly = options.chatOnly ?? false;
     this.onAgentRunComplete = options.onAgentRunComplete;
@@ -863,6 +866,10 @@ export class AgentSessionWrapper {
           if (this.extensionUiAbortController.signal.aborted) {
             this.extensionUiAbortController = new AbortController();
           }
+          if (THINKING_LEVEL_NAMES.has(command.thinkingLevel as ThinkingLevel)) {
+            this.requestedThinkingLevel = command.thinkingLevel as ThinkingLevel;
+            this.inner.setThinkingLevel(this.requestedThinkingLevel);
+          }
           const promptImages = command.images as Array<{ type: "image"; data: string; mimeType: string }> | undefined;
           const streamingBehavior = command.streamingBehavior as "steer" | "followUp" | undefined;
           let preflightAccepted = false;
@@ -1058,7 +1065,8 @@ export class AgentSessionWrapper {
         const thinkingLevel = this.inner.agent.state?.thinkingLevel;
         await this.inner.setModel(model);
         // A reselect to apply an edit is not a new model choice: keep the level (clamped by the SDK).
-        if (sameId && thinkingLevel) this.inner.setThinkingLevel(thinkingLevel);
+        if (this.requestedThinkingLevel) this.inner.setThinkingLevel(this.requestedThinkingLevel);
+        else if (sameId && thinkingLevel) this.inner.setThinkingLevel(thinkingLevel);
         invalidateModelsCache();
         invalidateSessionListCache();
         return { id: model.id, provider: model.provider };
@@ -1178,16 +1186,12 @@ export class AgentSessionWrapper {
       }
 
       case "set_thinking_level": {
-        const level = command.level as string;
+        const level = command.level as ThinkingLevel;
+        if (!THINKING_LEVEL_NAMES.has(level)) throw new Error("Invalid thinking level");
         this.inner.setThinkingLevel(level);
-        // setThinkingLevel clamps xhigh→high for models where supportsXhigh()===false.
-        // If the model has DeepSeek thinking compat (reasoningEffortMap maps xhigh→max),
-        // force the state back so the compat layer can use it correctly.
-        if (level === "xhigh" && (this.inner.model as { compat?: { thinkingFormat?: string } } | null)?.compat?.thinkingFormat === "deepseek" && this.inner.agent?.state) {
-          this.inner.agent.state.thinkingLevel = "xhigh";
-        }
+        this.requestedThinkingLevel = level;
         invalidateSessionListCache();
-        return null;
+        return { thinkingLevel: this.inner.agent.state?.thinkingLevel ?? "off" };
       }
 
       case "compact": {
@@ -2632,8 +2636,11 @@ export async function startRpcSession(
       && !services.resourceLoader.getExtensions().extensions.some((extension) => extension.tools.has("codemode"))) {
       throw new Error("Code mode is unavailable: builtin:codemode was not registered");
     }
-    const enabledModels = services.settingsManager.getEnabledModels();
-    const scope = await resolveVisibleModels(services.modelRuntime, enabledModels);
+    const endpoint = seekbrain?.primary.provider;
+    const enabledModels = endpoint ? undefined : services.settingsManager.getEnabledModels();
+    const scope = endpoint
+      ? await resolveEndpointModels(services.modelRuntime, endpoint)
+      : await resolveVisibleModels(services.modelRuntime, enabledModels);
     // A provider an extension registers only at session_start (lib/deferred-provider-models.ts)
     // has no model in this runtime yet: build on the default, switch once extensions are bound.
     const deferredInitialModel = initialModel && !services.modelRuntime.getModel(initialModel.provider, initialModel.modelId)
@@ -2679,7 +2686,7 @@ export async function startRpcSession(
     // pi's pick with deferred providers counted in, as /api/models shows it (#1240): a deferred
     // model asked for gets its enabledModels pin; with no usable model asked for, the browser shows
     // that pick and sends none, so a deferred pick is switched to as well.
-    const deferredStartup = !hasExistingMessages && !chatOnly && (deferredInitialModel || (!effectiveInitialModel && !startsOnDefault))
+    const deferredStartup = !endpoint && !hasExistingMessages && !chatOnly && (deferredInitialModel || (!effectiveInitialModel && !startsOnDefault))
       ? await findDeferredStartupModel(services.modelRuntime, enabledModels, deferredInitialModel
         ? { requestedModel: { provider: deferredInitialModel.provider, modelId: deferredInitialModel.id } }
         : defaultModel ? { defaultModel } : {})
@@ -2712,11 +2719,12 @@ export async function startRpcSession(
         ? findDeferredModel(services.modelRuntime, defaultProvider, defaultModelId)
         : undefined)
       : undefined;
+    const requestedThinkingLevel = seekbrain ? thinkingLevel ?? seekbrain.primary.thinking : undefined;
     const { session: inner } = await createAgentSessionFromServices({
       services,
       sessionManager,
       ...(startupModel ? { model: startupModel } : {}),
-      ...(initial?.thinkingLevel ? { thinkingLevel: initial.thinkingLevel } : {}),
+      ...(requestedThinkingLevel || initial?.thinkingLevel ? { thinkingLevel: requestedThinkingLevel ?? initial?.thinkingLevel } : {}),
       ...(scope.scopedModels.length > 0 ? { scopedModels: [...scope.scopedModels] } : {}),
       ...(subagentResources
         ? subagentToolOptions(subagentResources)
@@ -2743,6 +2751,7 @@ export async function startRpcSession(
     exactSystemPromptRef.current = exactSystemPrompt;
     const mcpHost = builtins?.mcpHost ?? subagentMcp?.mcpHost;
     const wrapper = new AgentSessionWrapper(inner, {
+      requestedThinkingLevel,
       exactSystemPrompt,
       chatOnly,
       onAgentRunComplete: (completedSessionId, sessionName) => {

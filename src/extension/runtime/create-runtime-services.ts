@@ -1,4 +1,5 @@
 import { createWebAccessTools } from "../web-access-tools.ts";
+import { recipeFiles } from "./shared/recipe-library.ts";
 import { reportPdfPolicy } from "../../workflows/unified/report-pdf-policy.ts";
 import { createScopedWriteTools, assertWriteTarget } from "./shared/scoped-write-tools.ts";
 import { StudyWorkflow } from "../../workflows/unified/study-workflow.ts";
@@ -816,7 +817,12 @@ const reviewWorkflow = new ReviewWorkflow({
 });
 
   const studyWorkflow = new StudyWorkflow({
+    directPlanCode: true,
     env,
+    validationEnabled: async () => {
+      const config = await loadConfigCached(PROJECT_ROOT);
+      return config.workflow?.seekbrain?.validation?.enabled === true;
+    },
     reportPdfPolicy: async () => {
       const config = await loadConfigCached(PROJECT_ROOT);
       return reportPdfPolicy(config.workflow?.seekbrain?.report?.pdf, env.SEEKBRAIN_REPORT_PDF_OVERRIDE);
@@ -828,13 +834,15 @@ const reviewWorkflow = new ReviewWorkflow({
       const configuredName = config.agents?.[agentName] ? agentName : stage === "report" ? "seekbrain_interpret" : "seekbrain_plan";
       const customTools = stage === "plan" || stage === "report" ? [...literatureTools(), ...webTools(config)] : [];
       if (stage === "plan") customTools.push(...createScopedWriteTools(workDir, run.state.stage_write_paths || []));
-      const reportSkillRoot = join(PACKAGE_ROOT, "skills", "report");
+      const references = stage === "plan" || stage === "report"
+        ? recipeFiles(PACKAGE_ROOT, env, stage, config.workflow?.seekbrain?.plan_recipe_skills === true) : undefined;
       const resourceUsage: Json = { skills_read: [], images_read: [], files_read: [], literature_queries: [] };
       const result = await runSubagent({
         runDir: run.runDir, workDir, agentName: `seekbrain_${stage}_014`,
+        ...(stage === "plan" ? { agentKind: "plan", planOutputPaths: run.state.stage_write_paths } : stage === "code" ? { agentKind: "native-code" } : {}),
         finalizeTool: stage === "plan" ? "finalize_scientific_plan" : stage === "formulation" ? "finalize_formulation" : stage === "code" ? "finalize_code_result" : stage === "validation" ? "finalize_validation" : "finalize_study_report",
         finalizeSchema: schema,
-        prompt: `${await readPrompt(stage === "plan" ? "scientific_plan" : stage === "formulation" ? "task_formulation" : stage === "code" ? "study_code" : stage === "validation" ? "study_validation" : "study_report")}\n\n${prompt}`,
+        prompt: stage === "code" ? `${prompt}\n\nRead the relevant plan files and implement the requested analysis using the actual supplied data. Inspect and repair your work as needed. Before delivering figures, use read to open the final exported images and inspect their layout. For composite figures such as dendrograms and heatmaps, verify that corresponding data orders, axis directions, plotting bounds and row/column positions agree; sharing a GridSpec alone does not establish alignment. When repairing layout, preserve the existing data order and orientation to avoid unintended transposition or flipping. Reuse completed numerical results when re-rendering. Leave actual code, figures, tables and analysis notes in the output directory. The Report Agent will use these files to write the final report. Leave final report writing and PDF export to that stage, even if the original request or plan lists report files. Finish naturally when the requested computation is complete; no finalize tool is required.` : stage === "plan" ? `${prompt}\n\nMounted recipe skills are optional references. Read relevant SKILL.md files, check assumptions against the actual data, and retain limitations. Examples using preprocessed or simulated data are not evidence that the method ran here.` : `${await readPrompt(stage === "formulation" ? "task_formulation" : stage === "validation" ? "study_validation" : "study_report")}\n\n${prompt}`,
         // Old user overrides (e.g. Validation=300s) must not restore the
         // removed whole-stage deadline in the unified workflow.
         agentConfig: { ...pickAgentConfig(config, configuredName),
@@ -845,14 +853,13 @@ const reviewWorkflow = new ReviewWorkflow({
           if (["write", "edit"].includes(event.toolName)) await assertWriteTarget(workDir, event.args?.path || "", run.state.stage_write_paths || []);
         } } : {}),
         tools: stage === "plan" ? ["read", "ls", "grep", "find", "bash"] : ["read", "write", "edit", "ls", "bash", "grep", "find"], customTools: [...new Map(customTools.map(tool => [tool.name, tool])).values()], signal,
-        ...(stage === "plan" ? { skillPaths: [join(PACKAGE_ROOT, "skills", "plan")] } : {}),
+        ...(references ? { skillPaths: references } : {}),
         ...(stage === "report" ? {
-          skillPaths: [reportSkillRoot],
           afterToolCall: async (event: any) => {
             if (event.isError) return;
             if (event.toolName === "read" && event.args?.path) {
               const path = resolve(workDir, event.args.path);
-              if (path.startsWith(`${reportSkillRoot}/`) && path.endsWith("/SKILL.md")) resourceUsage.skills_read.push(path);
+              if (references?.includes(path)) resourceUsage.skills_read.push(path);
               else if (event.content?.some((part: any) => part.type === "image")) resourceUsage.images_read.push(path);
               else resourceUsage.files_read.push(path);
             }

@@ -4,12 +4,14 @@ import { dirname, join } from "path";
 import { fileURLToPath } from "url";
 
 const configDir = dirname(fileURLToPath(import.meta.url));
-const { version } = JSON.parse(readFileSync(join(configDir, "package.json"), "utf8")) as { version: string };
-let piVersion = "unknown";
-try {
-  const piPkgPath = join(configDir, "node_modules/@earendil-works/pi-coding-agent/package.json");
-  piVersion = (JSON.parse(readFileSync(piPkgPath, "utf8")) as { version: string }).version;
-} catch { /* package not found, use default */ }
+// Both web/ and the temporary release build live under the SeekBrain package.
+function packageVersion(...path: string[]): string {
+  const manifest = join(configDir, "..", ...path, "package.json");
+  return JSON.parse(readFileSync(manifest, "utf8")).version;
+}
+const version = packageVersion();
+// The fork appends its own revision to the upstream Pi version.
+const piVersion = packageVersion("packages", "seekbrain-coding-agent").split("-seekbrain.")[0];
 
 // mdast-util-gfm-autolink-literal (remark-gfm) ships a RegExp lookbehind that
 // Safari parses only from 16.4, which blanked `/` on iOS 16.2 (#753). The loader
@@ -21,6 +23,8 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: configDir,
   agentRules: false,
   experimental: {
+    // The bundled TypeScript version provides the compiler API directly.
+    useTypeScriptCli: false,
     // GPFS does not support the mmap operation used by Turbopack's disk cache.
     turbopackFileSystemCacheForDev: false,
     // proxy.ts matches /api/:path*, and Next buffers the request body whenever

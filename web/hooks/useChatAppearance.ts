@@ -54,7 +54,7 @@ function readStoredPreference(key: string): string | null {
 
 function applyAppearance({ width, fontSize }: ChatAppearance): void {
   if (typeof document === "undefined") return;
-  document.documentElement.style.setProperty("--chat-content-max-width", `${width}px`);
+  document.documentElement.style.setProperty("--chat-content-max-width", width === CHAT_CONTENT_WIDTH_MAX ? "100%" : `${width}px`);
   document.documentElement.style.setProperty("--chat-content-font-size", `${fontSize}px`);
 }
 

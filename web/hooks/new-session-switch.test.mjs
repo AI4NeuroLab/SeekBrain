@@ -89,3 +89,81 @@ test("a composer unmounted before its session exists opens no event stream for i
   assert.equal((await sendAndSwitch("creating")).opened, 0);
   assert.equal((await sendAndSwitch("mounted")).opened, 1);
 });
+
+test("a composer pick saves the primary model, and settings can replace that pick without another write", async (t) => {
+  const { publishPrimaryModel, waitForModelSave } = await jiti.import("../lib/primary-model.ts");
+  const first = { provider: "test", modelId: "old" };
+  const second = { provider: "test", modelId: "org/new" };
+  const writes = [];
+  const saving = Promise.withResolvers();
+  const previousFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = previousFetch; });
+  globalThis.fetch = async (url, options) => {
+    if (url === "/api/models/default") {
+      assert.equal(options.method, "PUT");
+      writes.push(JSON.parse(options.body));
+      return writes.length === 1 ? saving.promise : Response.json({ error: "save failed" }, { status: 409 });
+    }
+    if (url.startsWith("/api/models?")) return json({
+      defaultModel: first, models: {},
+      modelList: [first, second].map(({ provider, modelId }) => ({ provider, id: modelId, name: modelId })),
+    });
+    throw new Error("unexpected fetch " + url);
+  };
+  const hook = renderHook(useAgentSession, { session: null, newSessionCwd: "/project", newSessionDraftKey: "new:draft" });
+  t.after(() => hook.unmount());
+  await settle();
+  hook.flush();
+  const change = hook.result.handleModelChange(second.provider, second.modelId);
+  hook.flush();
+  assert.deepEqual(writes, [{ cwd: "/project", ...second }]);
+  assert.ok(waitForModelSave());
+  assert.deepEqual(hook.result.displayModel, first);
+  saving.resolve(json({ ok: true }));
+  await change;
+  hook.flush();
+  assert.equal(waitForModelSave(), undefined);
+  assert.deepEqual(hook.result.displayModel, second);
+  hook.result.setAgentRunning(true);
+  hook.flush();
+  publishPrimaryModel(first);
+  hook.flush();
+  assert.deepEqual(hook.result.displayModel, second);
+  hook.result.setAgentRunning(false);
+  hook.flush();
+  assert.deepEqual(hook.result.displayModel, first);
+  assert.equal(writes.length, 1);
+  await hook.result.handleModelChange(second.provider, second.modelId);
+  hook.flush();
+  assert.equal(waitForModelSave(), undefined);
+  assert.deepEqual(hook.result.displayModel, first);
+  assert.equal(writes.length, 2);
+});
+
+test("a thinking preference survives a model switch and a failed save", async t => {
+  const writes = [];
+  const previous = globalThis.fetch;
+  t.after(() => { globalThis.fetch = previous; });
+  globalThis.fetch = async (url, init) => {
+    if (url === "/api/models/default") {
+      const body = JSON.parse(init.body);
+      writes.push(body);
+      return body.thinkingLevel === "low" ? Response.json({ error: "write failed" }, { status: 409 }) : json({ ok: true });
+    }
+    return json({ models: {}, modelList: [], defaultThinkingLevel: "off", savedDefaultThinkingLevel: "off" });
+  };
+  const hook = renderHook(useAgentSession, { session: null, newSessionCwd: "/project", newSessionDraftKey: "new:test" });
+  t.after(() => hook.unmount());
+  await settle();
+  hook.flush();
+  assert.equal(hook.result.thinkingLevel, "off");
+  await hook.result.handleThinkingLevelChange("max");
+  hook.flush();
+  await hook.result.handleModelChange("proxy", "gemini-4-neon");
+  hook.flush();
+  assert.deepEqual(writes[0], { cwd: "/project", thinkingLevel: "max" });
+  assert.equal(hook.result.thinkingLevel, "max");
+  await hook.result.handleThinkingLevelChange("low");
+  hook.flush();
+  assert.equal(hook.result.thinkingLevel, "max");
+});

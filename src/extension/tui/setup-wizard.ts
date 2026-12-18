@@ -2,13 +2,10 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import {
 	Box,
 	CancellableLoader,
-	Container,
 	Input,
 	Key,
 	matchesKey,
 	SelectList,
-	SettingsList,
-	Spacer,
 	Text,
 	truncateToWidth,
 	visibleWidth,
@@ -104,48 +101,10 @@ function selectListTheme(theme: any) {
 	};
 }
 
-function settingsListTheme(theme: any) {
-	return {
-		label: (text: string, selected: boolean) => selected ? theme.fg("accent", theme.bold(text)) : text,
-		value: (text: string, selected: boolean) => selected ? theme.fg("accent", text) : theme.fg("muted", text),
-		description: (text: string) => theme.fg("muted", text),
-		cursor: theme.fg("accent", "› "),
-		hint: (text: string) => theme.fg(
-			"dim",
-			text.replace("Enter/Space", "Enter").replace("Esc to cancel", "Esc to go back"),
-		),
-	};
-}
-
 function statusPresentation(snapshot: SetupSnapshot) {
 	if (snapshot.status === "ready") return { label: "Ready", tone: "success" };
 	if (snapshot.status === "needs_attention") return { label: "Needs attention", tone: "warning" };
 	return { label: "Needs setup", tone: "warning" };
-}
-
-function providerConnectionValue(provider: any): string {
-	const mode = provider.mode === "custom" ? "Custom" : "Official";
-	return provider.connected ? `${mode} · Connected` : `${mode} · Check connection`;
-}
-
-function providerDescription(provider: any): string {
-	const descriptions: Record<string, string> = {
-		openai: "GPT models",
-		anthropic: "Claude models",
-		google: "Gemini models",
-		openrouter: "Multi-provider model gateway",
-		deepseek: "DeepSeek models",
-		xai: "Grok models",
-		groq: "Fast hosted inference",
-		mistral: "Mistral models",
-		together: "Open model platform",
-		cerebras: "Fast hosted inference",
-		fireworks: "Hosted open models",
-		huggingface: "Hugging Face inference",
-		nvidia: "NVIDIA hosted models",
-		"kimi-coding": "Kimi coding models",
-	};
-	return descriptions[provider.id] || "Models available through Pi";
 }
 
 function modelDisplay(model: any): string {
@@ -153,28 +112,10 @@ function modelDisplay(model: any): string {
 	return `${model.providerName || model.provider} · ${model.name || model.model}`;
 }
 
-function compactNumber(value: unknown): string | undefined {
-	const number = Number(value);
-	if (!Number.isFinite(number) || number <= 0) return undefined;
-	if (number >= 1_000_000) return `${Math.round(number / 100_000) / 10}m context`;
-	if (number >= 1_000) return `${Math.round(number / 100) / 10}k context`;
-	return `${number} context`;
-}
-
-function modelDescription(model: any, provider: any): string {
-	return [
-		provider.name,
-		(model.input || []).includes("image") ? "Vision" : "Text",
-		model.reasoning ? "Reasoning" : "Standard",
-		compactNumber(model.contextWindow),
-	].filter(Boolean).join(" · ");
-}
-
 export class SeekBrainSetupCard {
 	private snapshot: SetupSnapshot;
-	private selectedId = "";
+	private selectedId = "endpoint";
 	private busy = false;
-	private guided: boolean;
 
 	constructor(
 		private readonly tui: any,
@@ -184,8 +125,6 @@ export class SeekBrainSetupCard {
 		private readonly onClose: () => void,
 	) {
 		this.snapshot = initialSnapshot;
-		this.guided = Boolean(initialSnapshot.firstTime || !initialSnapshot.primary || !initialSnapshot.research.selected);
-		this.selectedId = this.initialSelection();
 	}
 
 	getSnapshot() {
@@ -193,24 +132,15 @@ export class SeekBrainSetupCard {
 	}
 
 	private providerRows(): SetupRow[] {
-		const configured = this.snapshot.providers.filter((provider: any) => provider.mode !== "none");
-		const rows = configured.map((provider: any) => ({
-			id: `provider:${provider.id}`,
-			section: "providers" as const,
-			label: provider.name,
-			value: providerConnectionValue(provider),
-			description: `${provider.modelCount} models · Enter to manage this connection`,
-			tone: provider.connected ? "success" as const : "warning" as const,
-		}));
-		rows.push({
-			id: "provider:add",
-			section: "providers",
-			label: "Add provider…",
-			value: "+",
-			description: configured.length ? "Connect another model provider" : "Start here — connect a model provider",
-			tone: "accent",
-		});
-		return rows;
+		return [{
+			id: "endpoint", section: "providers", label: "Base URL",
+			value: this.snapshot.endpoint?.baseUrl || "Connect API",
+			description: "Enter to edit the URL and API key", tone: "accent",
+		}, {
+			id: "key", section: "providers", label: "API Key",
+			value: this.snapshot.endpoint?.canReuse ? "••••••••" : "Configure",
+			description: "Replace the key for this address",
+		}];
 	}
 
 	private modelRows(): SetupRow[] {
@@ -231,7 +161,7 @@ export class SeekBrainSetupCard {
 				id: "model:fast",
 				section: "models",
 				label: "Fast model",
-				value: fast ? modelDisplay(fast) : "Not set",
+				value: fast ? modelDisplay(fast) : "Same as primary",
 				description: fast
 					? "Used by lightweight helper stages"
 					: "Optional — helper stages use Primary when this is not set",
@@ -248,11 +178,11 @@ export class SeekBrainSetupCard {
 			label: "Source",
 			value: research.selected ? research.label : "Choose source",
 			description: !research.selected
-				? "Required once — choose a literature source or explicitly choose None"
+				? "Optional — configure literature retrieval"
 				: research.source === "none"
 					? "Literature retrieval is off; local data and reference exploration remain available"
 					: "Used by literature-grounded research stages",
-			tone: !research.selected || !research.configured ? "warning" : research.source === "none" ? "muted" : "text",
+			tone: !research.selected ? "muted" : !research.configured ? "warning" : research.source === "none" ? "muted" : "text",
 		}];
 	}
 
@@ -260,23 +190,8 @@ export class SeekBrainSetupCard {
 		return [...this.providerRows(), ...this.modelRows(), ...this.researchRows()];
 	}
 
-	private initialSelection(): string {
-		if (!this.snapshot.connectedProviders.length) return "provider:add";
-		if (!this.snapshot.primary) return "model:primary";
-		if (!this.snapshot.research.selected) return "research:source";
-		return this.providerRows()[0]?.id || "model:primary";
-	}
-
 	updateSnapshot(snapshot: SetupSnapshot) {
 		this.snapshot = snapshot;
-		const currentStillExists = this.rows().some((row) => row.id === this.selectedId);
-		if (!currentStillExists) this.selectedId = this.initialSelection();
-		if (this.guided) {
-			if (!snapshot.connectedProviders.length) this.selectedId = "provider:add";
-			else if (!snapshot.primary) this.selectedId = "model:primary";
-			else if (!snapshot.research.selected) this.selectedId = "research:source";
-			else this.guided = false;
-		}
 		this.tui.requestRender();
 	}
 
@@ -302,14 +217,6 @@ export class SeekBrainSetupCard {
 		} else if (matchesKey(data, Key.escape)) {
 			this.onClose();
 		}
-	}
-
-	private visibleProviderRows(rows: SetupRow[]): SetupRow[] {
-		if (rows.length <= 6) return rows;
-		const selectedIndex = rows.findIndex((row) => row.id === this.selectedId);
-		if (selectedIndex < 0) return [...rows.slice(0, 5), rows.at(-1)!];
-		const start = Math.max(0, Math.min(selectedIndex - 2, rows.length - 6));
-		return rows.slice(start, start + 6);
 	}
 
 	private renderRow(row: SetupRow, width: number): string[] {
@@ -343,19 +250,12 @@ export class SeekBrainSetupCard {
 			const title = this.theme.fg("accent", this.theme.bold("SeekBrain Setup"));
 			const statusText = this.theme.fg(status.tone, `● ${status.label}`);
 			const headerGap = Math.max(1, bodyWidth - visibleWidth(title) - visibleWidth(statusText));
-			const providerRows = this.providerRows();
-			const visibleProviders = this.visibleProviderRows(providerRows);
 			const lines = [
 				truncateToWidth(`${title}${" ".repeat(headerGap)}${statusText}`, bodyWidth, ""),
-				this.theme.fg("dim", this.snapshot.firstTime
-					? "Connect a provider, choose Primary, then choose a research source"
-					: "Models and research · changes save immediately"),
+				this.theme.fg("dim", "Models and research · changes save immediately"),
 				"",
-				...this.renderSection("PROVIDERS", visibleProviders, bodyWidth),
+				...this.renderSection("API CONNECTION", this.providerRows(), bodyWidth),
 			];
-			if (providerRows.length > visibleProviders.length) {
-				lines.push(this.theme.fg("dim", `  ${providerRows.length - 1} configured providers · move to scroll`));
-			}
 			lines.push(
 				"",
 				...this.renderSection("MODEL STRATEGY", this.modelRows(), bodyWidth),
@@ -377,30 +277,45 @@ async function selectOption(
 	description: string,
 	items: SelectOption[],
 	currentValue?: string,
+	searchable = false,
 ): Promise<string | undefined> {
 	if (!items.length) return undefined;
 	return await ctx.ui.custom((tui: any, theme: any, _keybindings: any, done: (value?: string) => void) => {
-		const list = new SelectList(items, Math.min(items.length, 12), selectListTheme(theme), {
-			minPrimaryColumnWidth: 16,
-			maxPrimaryColumnWidth: 34,
-		});
+		const search = new Input();
+		function buildList(entries: SelectOption[]) {
+			const list = new SelectList(entries, Math.min(entries.length, 10), selectListTheme(theme), {
+				minPrimaryColumnWidth: 16, maxPrimaryColumnWidth: 55,
+			});
+			list.onSelect = item => done(item.value);
+			list.onCancel = () => done(undefined);
+			return list;
+		}
+		let list = buildList(items);
 		const currentIndex = items.findIndex((item) => item.value === currentValue);
 		if (currentIndex >= 0) list.setSelectedIndex(currentIndex);
-		list.onSelect = (item) => done(item.value);
-		list.onCancel = () => done(undefined);
+
 		return {
 			render(width: number) {
 				return renderPanel(theme, width, (bodyWidth) => [
 					theme.fg("accent", theme.bold(title)),
 					...wrap(theme.fg("muted", description), bodyWidth),
 					"",
+					...(searchable ? [theme.fg("muted", "Search  " + search.getValue()), ""] : []),
 					...list.render(bodyWidth),
 					"",
+					...(searchable ? [theme.fg("dim", "Ctrl+R Refresh   Ctrl+N Manual ID   Ctrl+F API format")] : []),
 					theme.fg("dim", "↑↓ Move     Enter Select     Esc Back"),
 				]);
 			},
 			handleInput(data: string) {
-				list.handleInput(data);
+				if (searchable && matchesKey(data, Key.ctrl("r"))) return done("refresh");
+				if (searchable && matchesKey(data, Key.ctrl("n"))) return done("manual");
+				if (searchable && matchesKey(data, Key.ctrl("f"))) return done("format");
+				if (searchable && ![Key.up, Key.down, Key.enter, Key.escape].some(k => matchesKey(data, k))) {
+					search.handleInput(data);
+					const query = search.getValue().toLowerCase();
+					list = buildList(items.filter(item => !item.value.startsWith("model:") || item.label.toLowerCase().includes(query)));
+				} else list.handleInput(data);
 				tui.requestRender();
 			},
 			invalidate() { list.invalidate(); },
@@ -410,7 +325,7 @@ async function selectOption(
 
 async function promptInput(
 	ctx: any,
-	options: { title: string; description?: string; initialValue?: string; placeholder?: string; secret?: boolean },
+	options: { title: string; description?: string; initialValue?: string; placeholder?: string; secret?: boolean; allowEmpty?: boolean },
 ): Promise<string | undefined> {
 	return await ctx.ui.custom((tui: any, theme: any, _keybindings: any, done: (value?: string) => void) => {
 		const input = new Input();
@@ -419,7 +334,7 @@ async function promptInput(
 		let error = "";
 		input.onSubmit = (raw) => {
 			const value = raw.trim();
-			if (!value) {
+			if (!value && !options.allowEmpty) {
 				error = "A value is required";
 				tui.requestRender();
 				return;
@@ -443,7 +358,7 @@ async function promptInput(
 						...inputLines,
 						...(error ? [theme.fg("error", error)] : []),
 						"",
-						theme.fg("dim", "Enter Save     Esc Back"),
+						theme.fg("dim", "Enter Continue     Esc Back"),
 					];
 				});
 			},
@@ -490,236 +405,6 @@ async function runLoading<T>(
 	}, DIALOG_OVERLAY);
 }
 
-class AuthDialog {
-	private readonly loader: CancellableLoader;
-	private input?: Input;
-	private selection?: SelectList;
-	private promptInfo?: any;
-	private promptResolve?: (value: string) => void;
-	private promptReject?: (error: Error) => void;
-	private promptCleanup?: () => void;
-	private messages: string[] = [];
-
-	constructor(
-		private readonly tui: any,
-		private readonly theme: any,
-		private readonly title: string,
-		private readonly onCancel: () => void,
-	) {
-		this.loader = new CancellableLoader(
-			tui,
-			(text) => theme.fg("accent", text),
-			(text) => theme.fg("text", text),
-			`Connecting to ${title}…`,
-		);
-		this.loader.onAbort = () => {
-			this.rejectPrompt(new Error("Login cancelled"));
-			this.onCancel();
-		};
-	}
-
-	interaction() {
-		return {
-			signal: this.loader.signal,
-			prompt: (prompt: any) => this.showPrompt(prompt),
-			notify: (event: any) => this.notify(event),
-		};
-	}
-
-	private clearPrompt() {
-		this.promptCleanup?.();
-		this.promptCleanup = undefined;
-		this.promptInfo = undefined;
-		this.input = undefined;
-		this.selection = undefined;
-		this.promptResolve = undefined;
-		this.promptReject = undefined;
-		this.tui.requestRender();
-	}
-
-	private resolvePrompt(value: string) {
-		const resolve = this.promptResolve;
-		this.clearPrompt();
-		resolve?.(value);
-	}
-
-	private rejectPrompt(error: Error) {
-		const reject = this.promptReject;
-		this.clearPrompt();
-		reject?.(error);
-	}
-
-	private showPrompt(prompt: any): Promise<string> {
-		if (this.loader.signal.aborted) return Promise.reject(new Error("Login cancelled"));
-		this.promptInfo = prompt;
-		this.input = undefined;
-		this.selection = undefined;
-		return new Promise<string>((resolve, reject) => {
-			this.promptResolve = resolve;
-			this.promptReject = reject;
-			if (prompt.type === "select") {
-				const options = prompt.options.map((option: any) => ({
-					value: option.id,
-					label: option.label,
-					description: option.description,
-				}));
-				this.selection = new SelectList(options, Math.min(options.length, 8), selectListTheme(this.theme));
-				this.selection.onSelect = (item) => this.resolvePrompt(item.value);
-				this.selection.onCancel = () => this.loader.handleInput("\u001b");
-			} else {
-				this.input = new Input();
-				this.input.focused = true;
-				this.input.onSubmit = (value) => this.resolvePrompt(value);
-				this.input.onEscape = () => this.loader.handleInput("\u001b");
-			}
-			if (prompt.signal) {
-				const abort = () => this.rejectPrompt(new Error("Login cancelled"));
-				prompt.signal.addEventListener("abort", abort, { once: true });
-				this.promptCleanup = () => prompt.signal.removeEventListener("abort", abort);
-			}
-			this.tui.requestRender();
-		});
-	}
-
-	private notify(event: any) {
-		if (event.type === "progress") {
-			this.loader.setMessage(event.message);
-			return;
-		}
-		if (event.type === "auth_url") {
-			const link = `\u001b]8;;${event.url}\u0007${event.url}\u001b]8;;\u0007`;
-			this.messages = ["Open this authorization link:", link, event.instructions].filter(Boolean);
-			this.loader.setMessage("Waiting for authorization…");
-		} else if (event.type === "device_code") {
-			const link = `\u001b]8;;${event.verificationUri}\u0007${event.verificationUri}\u001b]8;;\u0007`;
-			this.messages = ["Open the verification page:", link, `Code: ${event.userCode}`];
-			this.loader.setMessage("Waiting for authorization…");
-		} else if (event.type === "info") {
-			const links = (event.links || []).map((link: any) => {
-				const label = link.label ? `${link.label}: ${link.url}` : link.url;
-				return `\u001b]8;;${link.url}\u0007${label}\u001b]8;;\u0007`;
-			});
-			this.messages = [event.message, ...links].filter(Boolean);
-		}
-		this.tui.requestRender();
-	}
-
-	render(width: number): string[] {
-		return renderPanel(this.theme, width, (bodyWidth) => {
-			const lines = [this.theme.fg("accent", this.theme.bold(`Connect ${this.title}`))];
-			for (const message of this.messages.slice(-6)) {
-				lines.push(...wrap(this.theme.fg("muted", message), bodyWidth));
-			}
-			if (this.messages.length) lines.push("");
-			if (this.promptInfo) {
-				lines.push(...wrap(this.promptInfo.message, bodyWidth), "");
-				if (this.selection) lines.push(...this.selection.render(bodyWidth));
-				else if (this.input) {
-					if (this.promptInfo.type === "secret") {
-						const value = this.input.getValue();
-						const masked = value ? "•".repeat(Math.min(value.length, Math.max(1, bodyWidth - 4))) : this.theme.fg("dim", this.promptInfo.placeholder || "Enter credential");
-						lines.push(this.theme.bg("selectedBg", fit(`  ${masked}`, bodyWidth)));
-					} else {
-						lines.push(...this.input.render(bodyWidth));
-					}
-				}
-			} else {
-				lines.push(...this.loader.render(bodyWidth));
-			}
-			lines.push("", this.theme.fg("dim", this.promptInfo ? "Enter Continue     Esc Cancel" : "Esc Cancel"));
-			return lines;
-		});
-	}
-
-	handleInput(data: string) {
-		if (matchesKey(data, Key.escape)) {
-			this.loader.handleInput(data);
-			return;
-		}
-		if (this.selection) this.selection.handleInput(data);
-		else if (this.input) this.input.handleInput(data);
-		this.tui.requestRender();
-	}
-
-	invalidate() {
-		this.loader.invalidate();
-		this.selection?.invalidate();
-		this.input?.invalidate();
-	}
-
-	dispose() { this.loader.dispose(); }
-}
-
-async function connectOfficial(ctx: any, manager: SetupManager, provider: any, authType: string): Promise<OperationResult<SetupSnapshot>> {
-	return await ctx.ui.custom((tui: any, theme: any, _keybindings: any, done: (result: OperationResult<SetupSnapshot>) => void) => {
-		let settled = false;
-		const finish = (result: OperationResult<SetupSnapshot>) => {
-			if (settled) return;
-			settled = true;
-			done(result);
-		};
-		const dialog = new AuthDialog(tui, theme, provider.name, () => finish({ cancelled: true }));
-		void manager.connectOfficial(provider.id, authType, dialog.interaction())
-			.then((value: SetupSnapshot) => finish({ value }))
-			.catch((error: unknown) => finish({ error }));
-		return dialog;
-	}, DIALOG_OVERLAY);
-}
-
-async function providerAction(ctx: any, provider: any): Promise<string | undefined> {
-	return await ctx.ui.custom((tui: any, theme: any, _keybindings: any, done: (value?: string) => void) => {
-		const opposite = provider.mode === "custom" ? "Official" : "Custom";
-		const items = [
-			{
-				id: "reconnect",
-				label: provider.connected ? "Reconnect…" : "Repair connection…",
-				description: `Authenticate this ${provider.mode === "custom" ? "custom endpoint" : "official connection"} again`,
-				currentValue: "›",
-				values: ["open"],
-			},
-			{
-				id: "switch",
-				label: `Switch to ${opposite}…`,
-				description: `Replace the current connection with ${opposite.toLowerCase()} access`,
-				currentValue: "›",
-				values: ["open"],
-			},
-			{
-				id: "disconnect",
-				label: "Disconnect…",
-				description: "Remove this connection when no configured model uses it",
-				currentValue: "›",
-				values: ["open"],
-			},
-		];
-		const list = new SettingsList(
-			items,
-			items.length,
-			settingsListTheme(theme),
-			(id) => done(id),
-			() => done(undefined),
-			{ enableSearch: false },
-		);
-		return {
-			render(width: number) {
-				return renderPanel(theme, width, (bodyWidth) => [
-					theme.fg("accent", theme.bold(provider.name)),
-					theme.fg("muted", `Connection   ${provider.mode === "custom" ? "Custom" : "Official"}`),
-					theme.fg(provider.connected ? "success" : "warning", `Status       ${provider.connected ? "Connected" : "Needs attention"}`),
-					theme.fg("muted", `Models       ${provider.modelCount}`),
-					"",
-					...list.render(bodyWidth),
-				]);
-			},
-			handleInput(data: string) {
-				list.handleInput(data);
-				tui.requestRender();
-			},
-			invalidate() { list.invalidate(); },
-		};
-	}, DIALOG_OVERLAY);
-}
-
 function errorMessage(error: unknown): string {
 	return error instanceof Error ? error.message : String(error);
 }
@@ -729,189 +414,104 @@ function notifyOperationError(ctx: any, prefix: string, result: OperationResult<
 	if (result.error) ctx.ui.notify(`${prefix}: ${errorMessage(result.error)}`, "error");
 }
 
-async function chooseOfficialAuthType(ctx: any, provider: any): Promise<string | undefined> {
-	if (provider.authOptions.length === 1) return provider.authOptions[0].id;
-	return await selectOption(
-		ctx,
-		`Connect ${provider.name}`,
-		"Choose how to authenticate with the official provider.",
-		provider.authOptions.map((option: any) => ({ value: option.id, label: option.label })),
-		provider.authOptions[0]?.id,
-	);
-}
+const formats = [
+	{ value: "openai-completions", label: "OpenAI Chat Completions" },
+	{ value: "openai-responses", label: "OpenAI Responses" },
+	{ value: "anthropic-messages", label: "Anthropic Messages" },
+	{ value: "google-generative-ai", label: "Google Gemini" },
+];
 
-async function configureProvider(ctx: any, manager: SetupManager, provider: any, mode: "official" | "custom") {
-	if (mode === "official") {
-		const authType = await chooseOfficialAuthType(ctx, provider);
-		if (!authType) return undefined;
-		const result = await connectOfficial(ctx, manager, provider, authType);
-		notifyOperationError(ctx, `Could not connect ${provider.name}`, result);
-		return result.value;
+async function configureEndpoint(ctx: any, manager: SetupManager, snapshot: SetupSnapshot,
+	action: string, onPrimaryChanged?: PrimaryModelChanged) {
+	const endpoint = snapshot.endpoint;
+	const edit = action === "endpoint" || action === "key" || !endpoint.canReuse;
+	const role = action === "model:fast" && !edit ? "fast" : "primary";
+	let baseUrl = endpoint.baseUrl;
+	let key: string | undefined;
+	if (edit && (action !== "key" || !baseUrl)) {
+		baseUrl = await promptInput(ctx, {
+			title: "Connect your model API · Base URL", initialValue: baseUrl,
+			description: "Enter the API base address, for example https://api.openai.com/v1",
+		});
+		if (!baseUrl) return;
 	}
-
-	const baseUrl = await promptInput(ctx, {
-		title: `${provider.name} custom endpoint`,
-		description: "Enter the API base URL for the third-party or private endpoint.",
-		initialValue: provider.mode === "custom" ? provider.baseUrl : "",
-		placeholder: "https://…",
-	});
-	if (!baseUrl) return undefined;
-	const apiKey = await promptInput(ctx, {
-		title: `${provider.name} credential`,
-		description: "Stored by Pi and never written to SeekBrain config.yaml.",
-		placeholder: "API key",
-		secret: true,
-	});
-	if (!apiKey) return undefined;
-	const result = await runLoading(ctx, `Connect ${provider.name}`, "Validating custom endpoint…", async (signal) => (
-		await manager.connectCustom(provider.id, baseUrl, apiKey, signal)
-	));
-	notifyOperationError(ctx, `Could not connect ${provider.name}`, result);
-	return result.value;
-}
-
-async function chooseConnectionMode(ctx: any, provider: any, current?: "official" | "custom") {
-	return await selectOption(ctx, `Connect ${provider.name}`, "Choose one connection for this provider.", [
-		{ value: "official", label: "Official", description: `Use the official ${provider.name} service` },
-		{ value: "custom", label: "Custom", description: "Use a third-party or private compatible endpoint" },
-	], current);
-}
-
-async function handleProviderRow(ctx: any, manager: SetupManager, card: SeekBrainSetupCard, row: SetupRow) {
-	const snapshot = card.getSnapshot();
-	if (row.id === "provider:add") {
-		const candidates = snapshot.providers.filter((provider: any) => provider.mode === "none");
-		if (!candidates.length) {
-			ctx.ui.notify("All supported Setup providers are already configured", "info");
-			return;
+	if (edit) {
+		const keep = endpoint.canReuse && baseUrl === endpoint.baseUrl;
+		key = await promptInput(ctx, {
+			title: "API Key", secret: true, allowEmpty: keep,
+			description: baseUrl, placeholder: keep ? "Enter to keep saved key" : "Paste API key",
+		});
+		if (key === undefined) return;
+	}
+	let api: string | undefined;
+	for (;;) {
+		const result = await runLoading<any>(ctx, "Model API", "Fetching available models…",
+			(signal) => manager.loadEndpoint({ baseUrl, key, api, signal }));
+		if (result.cancelled) return;
+		if (result.error) {
+			const retry = await selectOption(ctx, "Connection failed", errorMessage(result.error), [
+				{ value: "retry", label: "Edit URL and API key" }, ...formats,
+			]);
+			if (!retry) return;
+			if (retry === "retry") {
+				baseUrl = await promptInput(ctx, { title: "Base URL", initialValue: baseUrl });
+				if (!baseUrl) return;
+				key = await promptInput(ctx, { title: "API Key", description: baseUrl, secret: true });
+				if (!key) return;
+				api = undefined;
+			} else api = retry;
+			continue;
 		}
-		const selected = await selectOption(
-			ctx,
-			"Add Provider",
-			"Only providers with a straightforward connection flow are shown here.",
-			candidates.map((provider: any) => ({
-				value: provider.id,
-				label: provider.name,
-				description: providerDescription(provider),
-			})),
-		);
-		if (!selected) return;
-		const provider = candidates.find((candidate: any) => candidate.id === selected);
-		const mode = await chooseConnectionMode(ctx, provider);
-		if (!mode) return;
-		const next = await configureProvider(ctx, manager, provider, mode as "official" | "custom");
-		if (next) card.updateSnapshot(next);
-		return;
-	}
-
-	const providerId = row.id.slice("provider:".length);
-	const provider = snapshot.providers.find((candidate: any) => candidate.id === providerId);
-	if (!provider) return;
-	const action = await providerAction(ctx, provider);
-	if (!action) return;
-	if (action === "reconnect") {
-		const next = await configureProvider(ctx, manager, provider, provider.mode);
-		if (next) card.updateSnapshot(next);
-		return;
-	}
-	if (action === "switch") {
-		const nextMode = provider.mode === "custom" ? "official" : "custom";
-		const next = await configureProvider(ctx, manager, provider, nextMode);
-		if (next) card.updateSnapshot(next);
-		return;
-	}
-	const confirmation = await selectOption(ctx, `Disconnect ${provider.name}?`, "Models using this provider must be changed first.", [
-		{ value: "cancel", label: "Keep connected", description: "Go back without changing anything" },
-		{ value: "disconnect", label: "Disconnect", description: "Remove the saved connection" },
-	], "cancel");
-	if (confirmation !== "disconnect") return;
-	const result = await runLoading(ctx, `Disconnect ${provider.name}`, "Removing connection…", async () => (
-		await manager.disconnectProvider(provider.id)
-	));
-	if (result.value) card.updateSnapshot(result.value);
-	else notifyOperationError(ctx, `Could not disconnect ${provider.name}`, result);
-}
-
-async function chooseModel(ctx: any, manager: SetupManager, card: SeekBrainSetupCard, role: "primary" | "fast", onPrimaryChanged?: PrimaryModelChanged) {
-	const snapshot = card.getSnapshot();
-	const providers = snapshot.providers.filter((provider: any) => provider.connected);
-	if (!providers.length) {
-		ctx.ui.notify("Connect a provider before choosing a model", "warning");
-		return;
-	}
-	if (role === "fast") {
-		const choice = await selectOption(ctx, "Fast Model", "Fast is optional. Choose Primary to leave it unset.", [
-			{ value: "none", label: "Use Primary Model", description: "No separate Fast model" },
-			...providers.map((provider: any) => ({
-				value: provider.id,
-				label: provider.name,
-				description: `${provider.mode === "custom" ? "Custom" : "Official"} · ${provider.modelCount} models`,
-			})),
-		], snapshot.fast ? snapshot.providers.find((provider: any) => provider.runtimeProvider === snapshot.fast.provider)?.id : "none");
-		if (!choice) return;
-		if (choice === "none") {
-			try { card.updateSnapshot(await manager.setFast(undefined)); }
-			catch (error) { ctx.ui.notify(`Could not update Fast model: ${errorMessage(error)}`, "error"); }
-			return;
+		const listing = result.value;
+		const format = formats.find(f => f.value === listing.api)?.label || listing.api;
+		const hint = listing.cached ? (listing.ids.length ? "Listing unavailable · cached models" : "Listing unavailable · enter an ID manually")
+			: listing.ids.length + " models";
+		const current = snapshot[role]?.model;
+		const vision = new Set(endpoint.models.filter((m: any) => m.input?.includes("image")).map((m: any) => m.id));
+		const options = listing.ids.map((id: string) => ({
+			value: "model:" + id, label: id,
+			description: endpoint.baseUrl === baseUrl && vision.has(id)
+				? "Vision" : "",
+		}));
+		if (role === "fast") options.unshift({ value: "same", label: "Same as primary" });
+		options.push({ value: "manual", label: "Enter model ID manually" },
+			{ value: "refresh", label: "Refresh models" }, { value: "format", label: "Change API format" });
+		if (action === "key" && key && !listing.cached && listing.ids.includes(current) && listing.api === endpoint.api) {
+			const updated = await manager.saveEndpoint({ revision: endpoint.revision, baseUrl, key, model: current, role: "key", api: listing.api, ids: listing.ids });
+			if (onPrimaryChanged) {
+				try { await onPrimaryChanged(updated.primary); }
+				catch { ctx.ui.notify("Key saved. Restart to reload credentials.", "warning"); }
+			}
+			ctx.ui.notify("API key saved", "info");
+			return updated;
 		}
-		await chooseProviderModel(ctx, manager, card, role, providers.find((provider: any) => provider.id === choice), onPrimaryChanged);
-		return;
-	}
-
-	let provider = providers[0];
-	if (providers.length > 1) {
-		const currentProvider = snapshot.providers.find((candidate: any) => candidate.runtimeProvider === snapshot.primary?.provider)?.id;
-		const choice = await selectOption(ctx, "Primary Model", "Choose a connected provider first.", providers.map((candidate: any) => ({
-			value: candidate.id,
-			label: candidate.name,
-			description: `${candidate.mode === "custom" ? "Custom" : "Official"} · ${candidate.modelCount} models`,
-		})), currentProvider);
+		const choice = await selectOption(ctx, role === "fast" ? "Fast model" : "Primary model",
+			`${hint} · ${format}`, options, current ? "model:" + current : undefined, true);
 		if (!choice) return;
-		provider = providers.find((candidate: any) => candidate.id === choice);
-	}
-	await chooseProviderModel(ctx, manager, card, role, provider, onPrimaryChanged);
-}
-
-async function chooseProviderModel(ctx: any, manager: SetupManager, card: SeekBrainSetupCard, role: "primary" | "fast", provider: any, onPrimaryChanged?: PrimaryModelChanged) {
-	const snapshot = card.getSnapshot();
-	const current = role === "primary" ? snapshot.primary : snapshot.fast;
-	const loaded = await runLoading(ctx, `Load ${provider.name} models`, "Checking available models…", async (_signal, setMessage) => {
-		const models = await manager.listModels(provider.id, { current });
-		setMessage(`${models.length} compatible models available`);
-		return models;
-	});
-	if (!loaded.value) {
-		notifyOperationError(ctx, `Could not load ${provider.name} models`, loaded);
-		return;
-	}
-	if (!loaded.value.length) {
-		ctx.ui.notify(`${provider.name} has no authenticated vision-capable model`, "warning");
-		return;
-	}
-	const selected = await selectOption(
-		ctx,
-		`Choose ${role === "primary" ? "Primary" : "Fast"} Model`,
-		`${provider.name} · only compatible, authenticated models are shown.`,
-		loaded.value.map((model: any) => ({
-			value: model.id,
-			label: model.name || model.id,
-			description: modelDescription(model, provider),
-		})),
-		current?.provider === provider.runtimeProvider ? current.model : undefined,
-	);
-	if (!selected) return;
-	const model = loaded.value.find((candidate: any) => candidate.id === selected);
-	const reference = { provider: model.provider || provider.runtimeProvider, model: model.id };
-	try {
-		const next = role === "primary" ? await manager.setPrimary(reference) : await manager.setFast(reference);
-		card.updateSnapshot(next);
-	} catch (error) {
-		ctx.ui.notify(`Could not update ${role === "primary" ? "Primary" : "Fast"} model: ${errorMessage(error)}`, "error");
-		return;
-	}
-	if (role === "primary" && onPrimaryChanged) {
-		try { await onPrimaryChanged(reference); }
-		catch (error) { ctx.ui.notify(`Primary model saved, but the current session could not switch: ${errorMessage(error)}`, "warning"); }
+		if (choice === "refresh") continue;
+		if (choice === "format" && role === "fast") {
+			ctx.ui.notify("Change the shared API format under Primary model.", "info");
+			continue;
+		}
+		if (choice === "format") {
+			api = await selectOption(ctx, "API format", "Choose the request format used by your service.", formats, listing.api) || listing.api;
+			continue;
+		}
+		const model = choice === "manual" ? await promptInput(ctx, { title: "Model ID", description: "Use the exact identifier supplied by your API service." })
+			: choice === "same" ? snapshot.primary.model : choice.slice(6);
+		if (!model) continue;
+		if (listing.cached && key) {
+			const confirm = await selectOption(ctx, "Unverified API key", "The endpoint could not list models. Save without verification?", [
+				{ value: "back", label: "Go back" }, { value: "save", label: "Save anyway" },
+			]);
+			if (confirm !== "save") continue;
+		}
+		const updated = await manager.saveEndpoint({ revision: endpoint.revision, baseUrl, key, model, role, api: listing.api, ids: listing.ids });
+		if (role === "primary" && onPrimaryChanged) {
+			try { await onPrimaryChanged(updated.primary); }
+			catch (error) { ctx.ui.notify("Saved. Restart to switch models. " + errorMessage(error), "warning"); }
+		}
+		return updated;
 	}
 }
 
@@ -946,7 +546,7 @@ async function chooseResearch(ctx: any, manager: SetupManager, card: SeekBrainSe
 	let baseUrl = String(source.defaultBaseUrl || "");
 	if (selected === "ailab_rag") {
 		const enteredBaseUrl = await promptInput(ctx, {
-			title: "Shanghai AI Lab Paper RAG",
+			title: source.label,
 			description: "Enter the deployment base URL.",
 			initialValue: snapshot.research.source === selected
 				? snapshot.research.baseUrl
@@ -998,9 +598,10 @@ export async function runPiSetupWizard(ctx: any, options: { manager?: SetupManag
 	}
 	let manager = options.manager;
 	if (!manager) {
-		const loaded = await runLoading(ctx, "SeekBrain Setup", "Loading providers and current settings…", async () => (
+		const loaded = await runLoading(ctx, "SeekBrain Setup", "Loading API settings…", async () => (
 			await createSetupManager({
 				userConfigPath: process.env.SEEKBRAIN_USER_CONFIG,
+				allowModelNetwork: false,
 				env: process.env,
 			})
 		));
@@ -1009,13 +610,18 @@ export async function runPiSetupWizard(ctx: any, options: { manager?: SetupManag
 		manager = loaded.value;
 	}
 	const initialSnapshot = await manager.snapshot();
+	if (!initialSnapshot.primary) {
+		const saved = await configureEndpoint(ctx, manager, initialSnapshot, "endpoint", options.onPrimaryChanged);
+		if (saved || process.env.SEEKBRAIN_SETUP === "1") return saved || initialSnapshot;
+	}
 	return await ctx.ui.custom((tui: any, theme: any, _keybindings: any, done: (result: any) => void) => {
 		let card: SeekBrainSetupCard;
 		const activate = async (row: SetupRow) => {
-			if (row.section === "providers") await handleProviderRow(ctx, manager, card, row);
-			else if (row.id === "model:primary") await chooseModel(ctx, manager, card, "primary", options.onPrimaryChanged);
-			else if (row.id === "model:fast") await chooseModel(ctx, manager, card, "fast", options.onPrimaryChanged);
-			else await chooseResearch(ctx, manager, card);
+			try {
+				if (row.section === "research") return await chooseResearch(ctx, manager, card);
+				const saved = await configureEndpoint(ctx, manager, card.getSnapshot(), row.id, options.onPrimaryChanged);
+				if (saved) card.updateSnapshot(saved);
+			} catch (error) { ctx.ui.notify(errorMessage(error), "error"); }
 		};
 		card = new SeekBrainSetupCard(tui, theme, initialSnapshot, activate, () => {
 			const snapshot = card.getSnapshot();

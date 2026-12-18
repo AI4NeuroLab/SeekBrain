@@ -39,7 +39,7 @@ export function newRound(number: number): ResearchRound {
 }
 export function deepNext(state: DeepResearchState): Record<string, any> {
   const next = {
-    plan: "seekbrain_plan_generate", formulation: "seekbrain_formulation_generate", execution: "seekbrain_execution_run",
+    plan: "seekbrain_plan_generate", formulation: "seekbrain_execution_run", execution: "seekbrain_execution_run",
     report: "seekbrain_report_generate", decision: "seekbrain_research_decide", export: "seekbrain_research_decide", complete: undefined,
   }[state.phase];
   return { next_tool: next, awaiting_input: state.phase === "complete",

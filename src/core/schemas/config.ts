@@ -38,6 +38,8 @@ export const ResearchPlanningStrategySchema = Type.Union([
 
 export const SeekBrainWorkflowConfigSchema = Type.Object({
   web_search: Type.Optional(Type.Boolean()),
+  plan_recipe_skills: Type.Optional(Type.Boolean()),
+  validation: Type.Optional(Type.Object({ enabled: Type.Boolean() }, { additionalProperties: false })),
   research_planning: Type.Boolean(),
   research_planning_strategy: ResearchPlanningStrategySchema,
   research_survey: Type.Boolean(),

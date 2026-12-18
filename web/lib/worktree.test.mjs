@@ -276,3 +276,4 @@ test("git's own answers are cached, outside a repository or not", async (t) => {
   assert.ok(globalThis.__piProjectCache.has(repo));
   assert.equal(errors.mock.callCount(), 0);
 });
+

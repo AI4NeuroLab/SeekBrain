@@ -3,6 +3,7 @@
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { configureBundledTools } from "./bundled-tools.mjs";
+import { writeThinkingPreference } from "./setup.mjs";
 import { ensureRelayCompatibility } from "./relay-compat.mjs";
 import { installAnthropicThinkingCompatibility } from "../compat/anthropic-thinking.mjs";
 
@@ -43,6 +44,11 @@ installAnthropicThinkingCompatibility(ModelRuntime.prototype, { agentDir: config
 // SeekBrain owns the product shell, so Pi's generic onboarding and loaded
 // resource inventory stay hidden. Passing Pi's explicit --verbose flag still
 // reveals them for diagnostics.
+if (process.env.SEEKBRAIN_USER_CONFIG) {
+  SettingsManager.prototype.setDefaultThinkingLevel = function saveThinkingPreference(level) {
+    writeThinkingPreference(process.env.SEEKBRAIN_USER_CONFIG, level);
+  };
+}
 SettingsManager.prototype.getQuietStartup = function getSeekBrainQuietStartup() {
   return true;
 };

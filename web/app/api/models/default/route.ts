@@ -40,8 +40,7 @@ function parseEdit(body: DefaultPreferencesRequest): DefaultPreferencesEdit | nu
 /**
  * Save the model and/or reasoning level new sessions start with.
  *
- * Picking a model for one chat is session-scoped, as in the TUI; this is the
- * explicit "save as default" behind the selectors' star. The cwd decides which
+ * The composer saves its model here on selection. The cwd decides which
  * project settings could shadow the global value and which models are in scope,
  * so it goes through the same allow-list as `/api/models`.
  */
@@ -73,6 +72,27 @@ export async function PUT(req: Request) {
   }
 
   try {
+    // SeekBrain owns the endpoint and model list. A chat pick only changes
+    // routing, so leave the connection, credential and model catalog intact.
+    if (process.env.SEEKBRAIN_PACKAGE_ROOT) {
+      const { setupService } = await import("@/lib/seekbrain-setup");
+      const { manager } = await setupService();
+      if (!edit.model) {
+        await manager.withEndpointLock(undefined, () => manager.setThinkingPreference(edit.thinkingLevel));
+        invalidateModelsCache();
+        return Response.json({ ok: true, defaultThinkingLevel: edit.thinkingLevel });
+      }
+      const current = manager.currentEndpoint();
+      const { provider, modelId } = edit.model;
+      if (!current.canReuse || current.provider !== provider)
+        return Response.json({ error: "Select the active API in Settings → Models first." }, { status: 409 });
+      if (!current.models.some((m: { id: string }) => m.id === modelId))
+        return Response.json({ error: "Model no longer available. Refresh the list." }, { status: 404 });
+      await manager.withEndpointLock(current.revision, () => manager.setPrimary({ provider, model: modelId }, edit.thinkingLevel));
+      invalidateModelsCache();
+      return Response.json({ ok: true, defaultModel: edit.model, defaultThinkingLevel: edit.thinkingLevel });
+    }
+
     const agentDir = getAgentDir();
     const trustReloadOptions = projectTrustReloadOptions(cwd, agentDir);
     const services = await createAgentSessionServices({
@@ -96,7 +116,7 @@ export async function PUT(req: Request) {
     if (edit.model) {
       // Only a model the selector can offer is a default that actually takes
       // effect: startup falls back to the first scoped model otherwise.
-      const scope = await resolveVisibleModels(withDeferredProviderModels(services.modelRuntime), settingsManager.getEnabledModels());
+      const scope = await resolveVisibleModels(withDeferredProviderModels(services.modelRuntime), process.env.SEEKBRAIN_PACKAGE_ROOT ? undefined : settingsManager.getEnabledModels());
       const { provider, modelId } = edit.model;
       if (!scope.visible.some((model) => model.provider === provider && model.id === modelId)) {
         return Response.json({ error: `Model not available: ${provider}/${modelId}` }, { status: 404 });

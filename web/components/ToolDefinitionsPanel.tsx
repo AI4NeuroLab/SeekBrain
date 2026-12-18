@@ -1,11 +1,23 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { ToolEntry } from "@/lib/tool-presets";
+import { TOOL_PRESET_VALUES, type ToolEntry, type ToolPreset } from "@/lib/tool-presets";
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
+export interface ToolPresetControl {
+  preset: ToolPreset;
+  disabled: boolean;
+  onChange: (preset: ToolPreset) => void;
+}
+
+const toolLabels: Record<ToolPreset, string> = {
+  configured: "chat.toolsConfigured", none: "chat.chatOnly", "read-only": "chat.toolsReadOnly",
+  default: "chat.toolsStandard", full: "chat.toolsFull",
+};
+
 interface Props {
+  control?: ToolPresetControl | null;
   loading: boolean;
   tools: ToolEntry[] | null;
   translate: Translate;
@@ -95,7 +107,7 @@ function EmptyState({ children }: { children: string }) {
   return <div className="tool-definitions-empty">{children}</div>;
 }
 
-export function ToolDefinitionsPanel({ loading, tools, translate }: Props) {
+export function ToolDefinitionsPanel({ loading, tools, translate, control }: Props) {
   // What the model is sent: under codemode's "only" mode the active built-in tools are reached
   // from scripts, and codemode's description lists them.
   const declaredTools = useMemo(
@@ -120,6 +132,17 @@ export function ToolDefinitionsPanel({ loading, tools, translate }: Props) {
   return (
     <div className="tool-definitions-panel">
       <nav className="tool-definitions-sidebar" aria-label={translate("tools.title")}>
+        {control && (
+          <label className="tool-preset">
+            {translate("chat.changeToolPreset")}
+            <select value={control.preset} disabled={control.disabled}
+              onChange={e => control.onChange(e.target.value as ToolPreset)}>
+              {TOOL_PRESET_VALUES.map(preset => (
+                <option key={preset} value={preset}>{translate(toolLabels[preset])}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="tool-definitions-list">
           {declaredTools && declaredTools.length > 0 ? declaredTools.map((tool) => {
             const selected = tool.name === selectedTool?.name;
@@ -231,6 +254,22 @@ export function ToolDefinitionsPanel({ loading, tools, translate }: Props) {
         .tool-definitions-sidebar {
           border-right: 1px solid var(--border);
           background: color-mix(in srgb, var(--bg-panel) 94%, var(--bg));
+        }
+        .tool-preset {
+          display: grid;
+          gap: 6px;
+          padding: 10px;
+          font-size: 12px;
+          color: var(--text-muted);
+          border-bottom: 1px solid var(--border);
+        }
+        .tool-preset select {
+          width: 100%;
+          padding: 5px;
+          color: var(--text);
+          background: var(--bg);
+          border: 1px solid var(--border);
+          border-radius: 6px;
         }
         .tool-definitions-list,
         .tool-definition-scroll {

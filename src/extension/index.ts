@@ -60,8 +60,8 @@ export default function registerSeekBrainEntry(pi: ExtensionAPI, options: SeekBr
     await mode.switchTo("research", context); pi.appendEntry("seekbrain-mode", { mode: mode.mode, project: mode.project });
     context.ui.setStatus("seekbrain-mode", "Research"); if (args.trim()) pi.sendUserMessage(args.trim());
   } });
-  pi.registerCommand("seekbrain-setup", { description: "Configure providers, models, and research source", handler: async (_args, context) => openSetup(context) });
-  const activities: Record<string, string> = { seekbrain_research_start: "Preparing workspace", seekbrain_plan_generate: "Exploring materials and writing plans", seekbrain_formulation_generate: "Preparing tasks", seekbrain_execution_run: "Executing tasks", seekbrain_report_generate: "Writing report and exporting requested files", seekbrain_research_decide: "Recording research decision and finalizing files" };
+  for (const name of ["setup", "seekbrain-setup"]) pi.registerCommand(name, { description: "Configure API, models, and research source", handler: async (_args, context) => openSetup(context) });
+  const activities: Record<string, string> = { seekbrain_research_start: "Preparing workspace", seekbrain_study_run: "Plan → Code → Report", seekbrain_plan_generate: "Exploring materials and writing plans", seekbrain_formulation_generate: "Preparing tasks", seekbrain_execution_run: "Executing tasks", seekbrain_report_generate: "Writing report and exporting requested files", seekbrain_research_decide: "Recording research decision and finalizing files" };
   pi.on("tool_execution_start", async (event: any, context) => {
     ctx = context; if (!activities[event.toolName]) return;
     stopActivityTimer(); activityStartedAt = performance.now(); activityTool = { name: event.toolName, id: event.toolCallId };
@@ -72,6 +72,7 @@ export default function registerSeekBrainEntry(pi: ExtensionAPI, options: SeekBr
     if (!activityTool || (activityTool.id && event.toolCallId ? activityTool.id !== event.toolCallId : activityTool.name !== event.toolName)) return;
     const detail = event.partialResult?.details || event.result?.details || {};
     const progress = detail.progress === true ? detail : detail.progress || detail;
+    if (progress.stage && event.toolName === "seekbrain_study_run") activity = progress.stage.startsWith("plan") ? "Exploring materials and writing plan" : progress.stage.startsWith("report") ? "Writing report and exporting files" : "Executing analysis";
     if (progress.task_id) tasks.set(progress.task_id, { status: progress.status || progress.task_status || (progress.stage === "task_completed" ? "complete" : progress.stage === "task_failed" ? "failed" : progress.stage === "task_interrupted" ? "pending" : "running") });
     update();
   });

@@ -87,3 +87,4 @@ benchmarks/brainarena/
 /*upgrade-verification.json
 /*.tgz.sha256
 !/DEVELOPMENT-014.md
+!/RELEASE-NOTES.md

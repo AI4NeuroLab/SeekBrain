@@ -2,10 +2,7 @@
 
 [![Paper](https://img.shields.io/badge/Paper-arXiv-B31B1B?style=flat-square&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2607.29347)
 [![Project Website](https://img.shields.io/badge/Project-Website-7F56D9?style=flat-square&logo=githubpages&logoColor=white)](https://ai4neurolab.github.io/SeekBrain-page/)
-[![npm version](https://img.shields.io/npm/v/seekbrain?style=flat-square&logo=npm&logoColor=white&color=CB3837)](https://www.npmjs.com/package/seekbrain)
-[![npm downloads](https://img.shields.io/npm/dm/seekbrain?style=flat-square&logo=npm&logoColor=white&color=CB3837)](https://www.npmjs.com/package/seekbrain)
 [![Built on Pi](https://img.shields.io/badge/Built_on-Pi-24292f?style=flat-square)](https://github.com/earendil-works/pi)
-![Node.js >=22.19](https://img.shields.io/badge/Node.js-%3E%3D22.19-339933?style=flat-square&logo=nodedotjs&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/License-MIT-175CD3?style=flat-square)](LICENSE)
 
 SeekBrain is an open-source, domain-specialized multi-agent framework for
@@ -31,12 +28,21 @@ evidence-grounded conclusions—while keeping researchers in the loop.
 
 ## 📦 Install
 
-> [!NOTE]
-> Requires Node.js 22.19 or newer. Node.js 24 is recommended.
+Install SeekBrain for your user account. The installer includes the CLI, Web UI, Node.js, Python 3.12 and a separate scientific environment.
+
+**Linux and macOS** (x64 or arm64)
 
 ```bash
-npm install --global seekbrain
+curl -fsSL https://github.com/AI4NeuroLab/SeekBrain/releases/latest/download/install.sh | bash
 ```
+
+**Windows x64** (PowerShell)
+
+```powershell
+irm https://github.com/AI4NeuroLab/SeekBrain/releases/latest/download/install.ps1 | iex
+```
+
+The [ModelScope mirror](https://www.modelscope.cn/datasets/SeekBrain/seekbrain-releases) distributes the same builds. Open a new terminal after installation. Re-run the installer to upgrade older managed installations. From v0.1.6, run `seekbrain update`. See [installation, Python selection and rollback](docs/github-installers.md).
 
 ## ⚙️ Setup
 
@@ -46,14 +52,7 @@ The easiest way to configure SeekBrain is the interactive setup wizard:
 seekbrain setup
 ```
 
-> [!TIP]
-> It guides you through official or custom provider connections, API-key or
-> supported OAuth authentication, Primary and Fast model selection, and optional
-> literature source setup.
-
-<p align="center">
-  <img src="./setup.png" alt="SeekBrain interactive setup screen" width="100%" />
-</p>
+Enter the service URL and API key, then choose a model or enter its ID. Run `seekbrain web` for the browser interface.
 
 Then launch SeekBrain:
 
@@ -69,8 +68,7 @@ Run `seekbrain -h` to see all available commands and options.
 
 ### Change configuration
 
-- **Interactive** — Run `seekbrain setup` again, or use `/seekbrain-setup` from
-  within SeekBrain.
+- **Interactive** — Run `seekbrain setup` again or use Settings → Models in the Web UI.
 - **CLI** — Inspect or update public configuration values:
 
   ```bash
@@ -137,7 +135,7 @@ and show the four-module partition with thick boxes. Plot the dendrogram to the
 left of the matrix. Use SC_matrix_directed_terminals_expanded.npy and exclude the
 regions listed in excluded_regions.npy.
 
-Dataset: "$(npm root --global)/seekbrain/examples/zebrafish-sc-network-modules"
+Dataset: "~/.local/share/seekbrain/install/current/app/examples/zebrafish-sc-network-modules"
 ```
 
 <table>
@@ -174,7 +172,7 @@ the left- and right-brain regional centroids from the atlas folder. Align the
 centroids with the top and side brain projections, then overlay the network with
 edges colored by SC weight.
 
-Dataset: "$(npm root --global)/seekbrain/examples/zebrafish-sc-network-modules"
+Dataset: "~/.local/share/seekbrain/install/current/app/examples/zebrafish-sc-network-modules"
 ```
 
 <table>

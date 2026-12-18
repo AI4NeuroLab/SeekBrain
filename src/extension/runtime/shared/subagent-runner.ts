@@ -19,6 +19,8 @@ export interface SubagentRunnerDependencies {
 }
 
 export interface RunSubagentOptions {
+  agentKind?: "plan" | "native-code";
+  planOutputPaths?: string[];
   runDir: string;
   workDir?: string;
   agentName: string;
@@ -67,6 +69,9 @@ export function createSubagentRunner(deps: SubagentRunnerDependencies) {
     try {
     result = await deps.adapter.run({
       runDir: options.workDir || options.runDir,
+      agentKind: options.agentKind,
+      planOutputPaths: options.planOutputPaths,
+      sessionDir: join(agentDir, "sessions"),
       finalizeTool: options.finalizeTool,
       finalizeSchema: options.finalizeSchema,
       prompt: options.prompt,

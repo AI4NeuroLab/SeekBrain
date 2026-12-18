@@ -1,12 +1,13 @@
 const CACHE_PREFIX = "pi-web";
-const CACHE_VERSION = new URL(self.location.href).searchParams.get("v") || "dev";
+const CACHE_VERSION = "seekbrain-brand-2-" + (new URL(self.location.href).searchParams.get("v") || "dev");
 const STATIC_CACHE = `${CACHE_PREFIX}-static-${CACHE_VERSION}`;
 const OFFLINE_URL = "/offline.html";
 const PRECACHE_URLS = [
   OFFLINE_URL,
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
-  "/icons/apple-touch-icon.png",
+  "/brand/seekbrain-icon-32-v2.png",
+  "/brand/seekbrain-icon-192-v2.png",
+  "/brand/seekbrain-icon-512-v2.png",
+  "/brand/seekbrain-icon-180-v2.png",
 ];
 // A reachable port backed by a dead upstream accepts the connection and then
 // never answers: fetch() neither resolves nor rejects, so the navigation hangs

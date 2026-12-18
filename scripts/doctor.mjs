@@ -28,7 +28,7 @@ if (!supported) {
 const root = new URL("../", import.meta.url);
 const manifest = JSON.parse(await readFile(new URL("package.json", root), "utf8"));
 const frozenDependencies = {
-  "@earendil-works/pi-coding-agent": "1.2.0",
+  "@earendil-works/pi-coding-agent": "file:packages/seekbrain-coding-agent",
   "@earendil-works/pi-tui": "1.2.0",
 };
 for (const [name, expected] of Object.entries(frozenDependencies)) {

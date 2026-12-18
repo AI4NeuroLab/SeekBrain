@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Noto_Sans_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { PwaRegistration } from "@/components/PwaRegistration";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "katex/dist/katex.min.css";
@@ -8,28 +8,29 @@ import "./settings.css";
 import "./sidebar.css";
 import "./sidebar-menu.css";
 
-const notoSansMono = Noto_Sans_Mono({
-  subsets: ["latin", "cyrillic"],
+const notoSansMono = localFont({
+  src: "./fonts/NotoSansMono.ttf",
   variable: "--font-noto-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
   title: "SeekBrain",
-  description: "Pi Web interface for the pi coding agent",
-  applicationName: "Pi Web",
+  description: "SeekBrain scientific research workspace",
+  applicationName: "SeekBrain",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [
+      { url: "/brand/seekbrain-icon-32-v2.png", sizes: "32x32", type: "image/png" },
       {
-        url: "/icons/icon-192.png",
+        url: "/brand/seekbrain-icon-192-v2.png",
         sizes: "192x192",
         type: "image/png",
       },
     ],
     apple: [
       {
-        url: "/icons/apple-touch-icon.png",
+        url: "/brand/seekbrain-icon-180-v2.png",
         sizes: "180x180",
         type: "image/png",
       },
@@ -52,7 +53,7 @@ export const viewport: Viewport = {
   interactiveWidget: "resizes-content",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#1a1a1a" },
+    { media: "(prefers-color-scheme: dark)", color: "#141523" },
   ],
 };
 

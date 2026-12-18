@@ -365,42 +365,14 @@ test("keeps the model selector visible when a model error leaves no options", ()
   assert.match(html, /title="No available models"/);
 });
 
-test("renders the read-only tool preset as the active selection", () => {
-  const html = renderToStaticMarkup(
-    React.createElement(
-      I18nProvider,
-      null,
-      React.createElement(ChatInput, {
-        onSend() {},
-        onAbort() {},
-        onToolPresetChange() {},
-        isStreaming: false,
-        toolPreset: "read-only",
-      }),
-    ),
-  );
-
-  assert.match(html, /title="Change tool preset: read-only"/);
-  assert.match(html, />read-only<\/span>/);
-});
-
-test("renders the empty tool preset as Chat only", () => {
-  const html = renderToStaticMarkup(
-    React.createElement(
-      I18nProvider,
-      null,
-      React.createElement(ChatInput, {
-        onSend() {},
-        onAbort() {},
-        onToolPresetChange() {},
-        isStreaming: false,
-        toolPreset: "none",
-      }),
-    ),
-  );
-
-  assert.match(html, /title="Change tool preset: Chat only"/);
-  assert.match(html, />Chat only<\/span>/);
+test("tool permissions remain selectable in Tool Definitions", async () => {
+  const { ToolDefinitionsPanel } = await jiti.import("./ToolDefinitionsPanel.tsx");
+  for (const preset of ["configured", "none", "read-only"]) {
+    const html = renderToStaticMarkup(React.createElement(ToolDefinitionsPanel, {
+      tools: [], translate: key => key, control: { preset, disabled: false, onChange() {} },
+    }));
+    assert.match(html, new RegExp('value="' + preset + '" selected'));
+  }
 });
 
 test("renders the compact composer with the standard Send button and no session controls", () => {
@@ -1029,4 +1001,22 @@ test("selector rows keep the default star and the floating save button in one gu
   const active = row({ active: true });
   assert.match(active, /aria-selected="true"/);
   assert.doesNotMatch(active, /border-left/);
+});
+
+test("setup is a web command even during a run, including the legacy alias", () => {
+  assert.equal(canRunBuiltinSlashCommandWhileStreaming("/setup"), true);
+  assert.equal(canRunBuiltinSlashCommandWhileStreaming("/seekbrain-setup"), true);
+  assert.equal(canRunBuiltinSlashCommandWhileStreaming("/setup-other"), false);
+  assert.equal(submitsSlashCommandOnEnter("/setup", { name: "setup", source: "builtin" }, false), true);
+});
+
+test("the composer keeps the requested level visible regardless of model capabilities", () => {
+  for (const [level, label] of [["off", "Reasoning off"], ["minimal", "Minimal reasoning"], ["max", "Max reasoning"]]) {
+    const html = renderToStaticMarkup(React.createElement(I18nProvider, null, React.createElement(ChatInput, {
+      onSend() {}, onAbort() {}, onThinkingLevelChange() {}, isStreaming: false, thinkingLevel: level,
+      availableThinkingLevels: ["low", "high"],
+    })));
+    assert.doesNotMatch(html, /Change tool preset/);
+    assert.match(html, new RegExp(label));
+  }
 });

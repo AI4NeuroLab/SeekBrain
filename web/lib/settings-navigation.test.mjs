@@ -32,11 +32,11 @@ test("restores the last settings section and falls back without a project", () =
   assert.equal(getLastSettingsSection(null, storage), "models");
 
   setLastSettingsSection("skills", storage);
-  assert.equal(getLastSettingsSection("/project", storage), "skills");
-  assert.equal(getLastSettingsSection(null, storage), "general");
+  assert.equal(getLastSettingsSection("/project", storage), "recipes");
+  assert.equal(getLastSettingsSection(null, storage), "recipes");
 
   setLastSettingsSection("agents", storage);
-  assert.equal(getLastSettingsSection("/project", storage), "agents");
+  assert.equal(getLastSettingsSection("/project", storage), "general");
 });
 
 test("keeps project settings selections isolated by cwd", () => {
@@ -60,18 +60,17 @@ test("shares the models selection globally", () => {
   assert.equal(getLastSettingsSelection("models", null, storage), selection);
 });
 
-test("restores Settings › MCP without a project, since it lists the global file alone", () => {
+test("all SeekBrain tabs work globally and hidden Pi tabs cannot reopen", () => {
   const storage = createStorage();
-
-  setLastSettingsSection("mcp", storage);
-  assert.equal(getLastSettingsSection(null, storage), "mcp");
-  assert.equal(getLastSettingsSection("/project", storage), "mcp");
-  assert.ok(SETTINGS_SECTION_VALUES.includes("mcp"));
-  assert.equal(settingsSectionRequiresProject("mcp"), false);
-  assert.equal(settingsSectionRequiresProject("models"), false);
-  assert.equal(settingsSectionRequiresProject("general"), false);
-  for (const section of ["skills", "agents", "plugins"]) {
-    assert.equal(settingsSectionRequiresProject(section), true, section);
+  for (const section of ["general", "models", "recipes"]) {
+    assert.ok(SETTINGS_SECTION_VALUES.includes(section));
+    assert.equal(settingsSectionRequiresProject(section), false);
+    setLastSettingsSection(section,storage);
+    assert.equal(getLastSettingsSection(null,storage),section);
+  }
+  for (const section of ["mcp", "plugins", "agents"]) {
+    setLastSettingsSection(section, storage);
+    assert.equal(getLastSettingsSection("/project",storage),"general");
   }
 });
 

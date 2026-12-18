@@ -728,3 +728,4 @@ function readCodeAddMcp(words: ShellWord[]): CommandLineServers {
   }
   return { entries, notes: [] };
 }
+

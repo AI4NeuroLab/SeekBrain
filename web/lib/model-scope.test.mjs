@@ -233,3 +233,14 @@ test("orders the selector like pi's /model, keeping models.json order (#783)", a
     ["zz-gateway/alpha-cheap", "acme/gpt-5.6-sol", "acme/deepseek-v4", "zz-gateway/zeta-flagship"],
   );
 });
+
+test("endpoint scopes include nested IDs and never fall back to unrelated providers", async () => {
+  const { resolveEndpointModels } = await loadSubject();
+  const endpoint = { getAvailable: async () => [
+    { provider:"relay", id:"group/org/model:free" },
+    { provider:"relay", id:"plain" },
+    { provider:"other", id:"relay/plain" },
+  ] };
+  assert.deepEqual(refs(await resolveEndpointModels(endpoint,"relay")), ["relay/group/org/model:free","relay/plain"]);
+  assert.deepEqual(refs(await resolveEndpointModels(endpoint,"absent")), []);
+});

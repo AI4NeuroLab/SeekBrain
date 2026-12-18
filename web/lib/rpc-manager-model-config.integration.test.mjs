@@ -83,3 +83,18 @@ test("reselecting an unchanged model writes no model or thinking entries", async
   assert.deepEqual(modelEntries(wrapper.inner), before);
   assert.equal(setModel.mock.callCount(), 0);
 });
+
+test("set_thinking_level returns the effective level without rewriting a saved preference", async t => {
+  const f = await fixture(t);
+  f.config.providers.synthetic.models[0].thinkingLevelMap = {
+    off: null, minimal: null, low: "low", medium: "medium", high: "high", xhigh: "xhigh", max: "max",
+  };
+  f.save();
+  await f.wrapper.send({ type: "set_model", provider: "synthetic", modelId: "primary" });
+  for (const [level, expected] of [["off", "low"], ["max", "max"], ["minimal", "low"]]) {
+    const result = await f.wrapper.send({ type: "set_thinking_level", level });
+    assert.equal(result.thinkingLevel, expected);
+    assert.equal(f.wrapper.inner.thinkingLevel, expected);
+  }
+  assert.equal(await readFile(f.settingsPath, "utf8"), f.settingsBefore);
+});

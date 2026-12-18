@@ -39,6 +39,13 @@ export function proxy(request: NextRequest) {
     return NextResponse.json({ error: "Untrusted API request" }, { status: 403 });
   }
 
+  // SeekBrain uses its revision-checked settings API. Disable the old whole-file
+  // editor (including plaintext keys) and alternate provider login routes.
+  if (process.env.SEEKBRAIN_PACKAGE_ROOT &&
+      /^\/api\/(models-config|auth|models\/(refresh|enabled))(\/|$)/.test(request.nextUrl.pathname)) {
+    return NextResponse.json({ error: "Use SeekBrain Settings → Models" }, { status: 410 });
+  }
+
   const password = process.env.PI_WEB_PASSWORD;
   if (!isWebPasswordEnabled(password)) {
     if (request.nextUrl.pathname === "/login") {

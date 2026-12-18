@@ -38,9 +38,11 @@ export const DEFAULT_SEEKBRAIN_CONFIG: SeekBrainConfig = {
   },
   literature: { providers: {} },
   workflow: {
-    debug_disk_writes: false,
+    debug_disk_writes: true,
     seekbrain: {
       web_search: true,
+      plan_recipe_skills: false,
+      validation: { enabled: false },
       research_planning: true,
       research_planning_strategy: "standard",
       research_survey: true,

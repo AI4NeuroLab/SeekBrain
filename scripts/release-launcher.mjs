@@ -1,0 +1,28 @@
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { spawn } from "node:child_process";
+
+const root = dirname(fileURLToPath(import.meta.url));
+const windows = process.platform === "win32";
+const runtimePython = join(root, "runtime", "python", ...(windows ? ["python.exe"] : ["bin", "python3"]));
+const manifest = JSON.parse(readFileSync(join(root, "bundle.json"), "utf8"));
+const science = manifest.science ?? manifest.modelscope?.science;
+const environmentName = `python-${manifest.python.version}${science ? `-science-${science.id}` : ""}`;
+const managedPython = process.env.SEEKBRAIN_INSTALL_PREFIX && join(process.env.SEEKBRAIN_INSTALL_PREFIX, "environments", environmentName, ...(windows ? ["Scripts", "python.exe"] : ["bin", "python"]));
+const fallbackPython = managedPython && existsSync(managedPython) ? managedPython : runtimePython;
+const args = process.argv.slice(2), pdf = args[0] === "--pdf-command";
+if (pdf) args.shift();
+const env = { ...process.env };
+const key = Object.keys(env).find(key => key.toLowerCase() === "path") || "PATH";
+const paths = [dirname(process.execPath)];
+if (windows && existsSync(join(root, "runtime", "git", "bin", "bash.exe"))) paths.push(join(root, "runtime", "git", "bin"), join(root, "runtime", "git", "cmd"));
+const { selectBundlePython } = await import(pathToFileURL(join(root, "app/src/platform/python.mjs")));
+env.SEEKBRAIN_PYTHON = selectBundlePython(env, fallbackPython);
+if (env.SEEKBRAIN_PYTHON === fallbackPython) paths.push(dirname(fallbackPython));
+env[key] = [...paths, env[key] || ""].join(windows ? ";" : ":");
+env.SEEKBRAIN_BUNDLE_ROOT = root;
+const child = spawn(process.execPath, [join(root, "app", "bin", pdf ? "seekbrain-pdf.mjs" : "seekbrain.mjs"), ...args], { env, stdio: "inherit", windowsHide: false });
+child.once("error", error => { console.error(error.message); process.exitCode = 1; });
+child.once("exit", code => { process.exitCode = code ?? 1; });
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));

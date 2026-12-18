@@ -10,7 +10,7 @@ export function createStudyStatusTools(deps: { workflow: StudyWorkflow; getProje
     async execute(_id, _params, _signal, _update, ctx) {
       let project: Json | undefined;
       try { const run = await deps.workflow.resolve(ctx.cwd, { projectPath: deps.getProjectPath ? deps.getProjectPath() || ctx.cwd : undefined }); project = { run_id: run.runId, project_dir: run.state.project_dir }; } catch { /* no active study */ }
-      return deps.content({ ok: true, flow_version: "0.1.4", run_count: deps.workflow.projectCount(), workflow: ["Plan", "Formulation", "Execution", "Report"], ...project });
+      return deps.content({ ok: true, flow_version: "0.1.4", run_count: deps.workflow.projectCount(), workflow: ["Plan", "Code", "Report"], ...project });
     },
   })];
 }

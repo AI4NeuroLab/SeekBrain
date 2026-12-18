@@ -1533,14 +1533,6 @@
   flex-shrink: 0;
 }
 
-.settings-section-icon.is-agent {
-  transform: scale(1.25);
-}
-
-.settings-mobile-section-picker {
-  display: none;
-}
-
 .settings-dialog-close {
   position: absolute;
   top: 10px;
@@ -1561,405 +1553,6 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
-}
-
-/* The page scrolls across the dialog's full width, so its scrollbar sits at the
-   dialog's edge; only the content keeps a readable column, centered so a wide
-   dialog leaves its spare width on both sides. */
-.settings-general {
-  width: 100%;
-  height: 100%;
-  padding: 26px clamp(18px, 4vw, 40px) 40px;
-  overflow-y: auto;
-}
-
-.settings-general > * {
-  max-width: 600px;
-  margin-inline: auto;
-}
-
-.settings-general-section {
-  margin-top: 30px;
-}
-
-.settings-general-section:first-of-type {
-  margin-top: 0;
-}
-
-.settings-general-heading {
-  margin: 0 0 5px;
-  color: var(--text);
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.settings-general-description {
-  margin: 0 0 12px;
-  color: var(--text-dim);
-  font-size: 11px;
-  line-height: 1.5;
-}
-
-/* A note on the options above it, not an introduction to them. */
-.settings-chat-options + .settings-general-description {
-  margin: 6px 0 0;
-}
-
-/* Fifteen columns: System spans the first row; then five light themes and five dark ones
-   (three columns each), and a row of three wide tiles (five columns each). */
-.settings-theme-options {
-  display: grid;
-  grid-template-columns: repeat(15, minmax(0, 1fr));
-  grid-auto-rows: 40px;
-  gap: 10px;
-  max-width: 428px;
-  padding: 4px;
-}
-
-.settings-theme-option {
-  position: relative;
-  display: flex;
-  grid-column: span 3;
-  min-width: 0;
-  border-radius: 9px;
-  cursor: pointer;
-}
-
-.settings-theme-option[data-system] {
-  grid-column: 1 / -1;
-}
-
-.settings-theme-option[data-wide] {
-  grid-column: span 5;
-}
-
-.settings-theme-swatch {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-}
-
-.settings-theme-fill {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  background: var(--bg);
-}
-
-.settings-theme-name {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  overflow: hidden;
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-/* "High contrast light" outgrows a third of the row on a phone: let the wide names take two lines. */
-.settings-theme-option[data-wide] .settings-theme-name {
-  font-size: 11px;
-  line-height: 1.2;
-  text-align: center;
-  white-space: normal;
-}
-
-.settings-theme-system {
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  background: var(--bg-panel);
-}
-
-.settings-theme-chip {
-  width: 12px;
-  height: 12px;
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  background: var(--bg);
-}
-
-.settings-theme-system-name {
-  margin-left: 6px;
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.settings-theme-option:not(:has(input:checked)):hover {
-  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--border);
-}
-
-.settings-theme-option:has(input:checked) {
-  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
-}
-
-.settings-theme-option:has(input:focus-visible) {
-  outline: 2px dashed var(--accent);
-  outline-offset: 6px;
-}
-
-.settings-font-rows {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) auto 28px;
-  gap: 12px 8px;
-}
-
-.settings-font-rows > .settings-font-row {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: max-content minmax(0, 1fr) auto 28px;
-  grid-template-columns: subgrid;
-  row-gap: 0;
-}
-
-.settings-font-rows > .settings-font-row > input[type="range"] {
-  grid-column: 1 / -1;
-}
-
-.settings-chat-range-header.settings-font-header {
-  grid-column: 1 / -1;
-  grid-template-columns: max-content minmax(0, 1fr) auto 28px;
-  grid-template-columns: subgrid;
-}
-
-.settings-chat-range-header.settings-font-header label {
-  padding-right: 4px;
-}
-
-/* A weight's name, not its number: wide enough for the longest so the name field keeps its width while dragging. */
-.settings-chat-range-header.settings-font-header output {
-  min-width: 11ch;
-  font-family: inherit;
-  text-align: right;
-}
-
-/* Drawn in the font it names: the live preview. */
-.settings-chat-range-option .settings-font-input {
-  height: 26px;
-  margin: 0;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-ui);
-  font-weight: var(--font-ui-weight);
-  font-size: 12px;
-}
-
-.settings-chat-range-option .settings-font-input.is-mono {
-  font-family: var(--font-mono);
-  font-weight: var(--font-mono-weight);
-}
-
-.settings-font-input::placeholder {
-  color: var(--text-dim);
-}
-
-.settings-font-input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-@media (max-width: 640px) {
-  /* Phones get 16px form text (no focus zoom), so the name field needs the height. */
-  .settings-chat-range-option .settings-font-input {
-    height: 32px;
-  }
-}
-
-.settings-chat-options {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 100%;
-  max-width: 420px;
-}
-
-.settings-chat-option {
-  width: 100%;
-  color: var(--text);
-  font-size: 12px;
-}
-
-.settings-chat-switch-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 28px;
-}
-
-.settings-chat-range-option {
-  padding: 0;
-}
-
-.settings-chat-range-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 28px;
-  align-items: center;
-  gap: 8px;
-}
-
-.settings-chat-range-header output {
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
-}
-
-.settings-send-mode-options {
-  display: flex;
-  flex-shrink: 0;
-  gap: 3px;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
-
-.settings-send-mode-option {
-  position: relative;
-  display: flex;
-  flex: 1 0 auto;
-  align-items: center;
-  justify-content: center;
-  min-height: 26px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.settings-send-mode-option:has(input:checked) {
-  background: var(--bg-selected);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.settings-send-mode-option:not(:has(input:checked)):hover {
-  background: var(--bg-hover);
-}
-
-.settings-send-mode-option:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.settings-send-mode-label {
-  white-space: nowrap;
-}
-
-.settings-chat-reset {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-}
-
-.settings-chat-range-option input {
-  display: block;
-  width: 100%;
-  margin-top: 2px;
-  accent-color: var(--accent);
-}
-
-.settings-language-options {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  width: 100%;
-  max-width: 420px;
-}
-
-.settings-language-option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 44px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-  font-size: 12px;
-  text-align: left;
-}
-
-.settings-language-option[aria-checked="true"] {
-  background: var(--bg-selected);
-}
-
-.settings-language-option:not([aria-checked="true"]):hover,
-.settings-language-option:focus-visible {
-  background: var(--bg-hover);
-  outline: none;
-}
-
-.settings-language-radio {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border: 1px solid var(--border);
-  border-radius: 50%;
-}
-
-.settings-language-option[aria-checked="true"] .settings-language-radio {
-  border-color: var(--accent);
-}
-
-.settings-language-radio-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-.settings-language-label {
-  flex: 1;
-}
-
-.settings-language-code {
-  color: var(--text-dim);
-  font-family: var(--font-mono);
-  font-size: 10px;
-}
-
-.settings-shell-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  width: 100%;
-  max-width: 420px;
-  min-height: 44px;
-  padding: 0 10px;
-  border-radius: 5px;
-  background: var(--bg-panel);
-  color: var(--text);
-  font-size: 12px;
-}
-
-.settings-general-error {
-  margin: 8px 0 0;
-  color: #ef4444;
-  font-size: 11px;
 }
 
 @media (max-width: 640px) {
@@ -2003,24 +1596,6 @@
     height: calc(100dvh - 12px);
   }
 
-  .settings-section-tabs {
-    display: none;
-  }
-
-  .settings-mobile-section-picker {
-    display: block;
-    width: 100%;
-    max-width: 210px;
-    min-width: 0;
-    height: 32px;
-    margin-left: 14px;
-    padding: 0 9px;
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    background: var(--bg-panel);
-    color: var(--text);
-    font-size: 16px;
-  }
 }
 
 @keyframes saved-pop {
@@ -2624,4 +2199,28 @@ select.mcp-add-input {
       padding-left: max(59px, env(safe-area-inset-left));
     }
   }
+}
+
+/* SeekBrain settings */
+.settings-dialog-surface { width: 790px; height: min(650px, 92dvh); border-radius: 16px; }
+.settings-dialog-header { padding-left: 26px; min-height: 58px; }
+.settings-section-tabs { height: 58px; gap: 4px; }
+.settings-section-tab { font-size: 14px; gap: 7px; }
+.settings-dialog-close { top: 14px; right: 18px; }
+.sb-preferences { height: 100%; overflow: auto; padding: 24px clamp(18px,5vw,46px) 26px; color: var(--text); font-size: 14px; }
+.sb-preferences section + section { margin-top: 22px; }
+.sb-preferences h3 { margin: 0 0 4px; font-size: 13px; line-height: 20px; font-weight: 600; color: var(--text-muted); }
+.sb-preferences .sb-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 51px; }
+.sb-preferences .sb-row + .sb-row { border-top: 1px solid color-mix(in srgb,var(--border) 52%,transparent); }
+.sb-row select { width: 155px; border-radius: 8px; padding: 6px 9px; border: 1px solid var(--border); background: var(--bg-panel); font-size: 13px; color: var(--text); cursor:pointer; }
+.sb-row select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sb-preferences p { font-size: 13px; color: var(--text-muted); }
+@media (max-width:640px) {
+  .settings-dialog-surface { width: calc(100vw - 12px); height: calc(100dvh - 12px); }
+  .settings-dialog-header { padding-left: 14px; padding-right: 42px; }
+  .settings-dialog-title { display:none }
+  .settings-section-tabs { display:flex; margin:0; flex:1 }
+  .settings-section-tab { flex:1; min-width:0; width:auto; font-size:13px; }
+  .settings-dialog-close { right:8px }
+  .sb-row select { width:min(45vw,155px); }
 }

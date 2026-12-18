@@ -1,3 +1,4 @@
+import { createJiti } from "jiti";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { homedir } from "node:os";
@@ -20,7 +21,7 @@ export const USER_CONFIG_TEMPLATE = `# User-wide SeekBrain overrides.
 # paths:
 #   dataset_cache: ~/.seekbrain/datasets
 
-# Written by seekbrain setup after choosing Shanghai AI Lab Paper RAG, Semantic
+# Written by seekbrain setup after choosing Literature RAG, Semantic
 # Scholar, PubMed, or None. Provider credentials are referenced here but stored
 # separately.
 literature:
@@ -142,7 +143,7 @@ agents: {}
 
 export const INTERACTIVE_TOOLS = [
   "read", "bash", "edit", "write", "ls", "grep", "find", "web_search", "fetch_content", "get_search_content", "seekbrain_literature_search", "seekbrain_paper_read", "seekbrain_system_check", "seekbrain_data_resolve",
-  "seekbrain_research_start", "seekbrain_plan_generate", "seekbrain_formulation_generate",
+  "seekbrain_research_start", "seekbrain_study_run", "seekbrain_plan_generate",
   "seekbrain_execution_run", "seekbrain_research_decide", "seekbrain_report_evidence_compile", "seekbrain_report_generate", "seekbrain_run_resume",
 ].join(",");
 export const AUTOMATION_TOOLS = INTERACTIVE_TOOLS;
@@ -158,13 +159,15 @@ Usage:
   seekbrain setup
   seekbrain web [--cwd <path>] [--port <port>]
   seekbrain doctor
+  seekbrain update [--version <version>]
   seekbrain config <show|list|get|set|unset|init> [options]
 
 Commands:
   resume <session>      Resume a SeekBrain conversation session
   run                  Run a non-interactive analysis task
   report <project>     Generate a report from validated study results
-  setup                Configure providers, models, and research source
+  setup                Configure API, models, and research source
+  update               Update a managed installation or select a release
   doctor               Check Node, Pi, Python, and package dependencies
   config show          Show configuration paths; add --effective for merged values
   config list [prefix] List effective public configuration values and their sources
@@ -447,7 +450,7 @@ export function buildTaskPrompt(options, projectRoot) {
   const sections = [options.query || ""];
   const dataset = datasetText(options.dataset, projectRoot);
   if (dataset) sections.push(`## Dataset / Metadata\n${dataset}`);
-  if (options.workDir) sections.push(`## Output work directory\nUse work_dir: ${projectPath(options.workDir, projectRoot)}`);
+  if (options.workDir) sections.push(`## Output location\nwork_dir: ${projectPath(options.workDir, projectRoot)}`);
   if (options.extraPath) sections.push(`## Extra path / access notes\n${options.extraPath}`);
   return sections.filter(Boolean).join("\n\n");
 }
@@ -762,6 +765,10 @@ function runDoctor(io, runtime) {
 }
 
 export async function main(args, io = process, runtime = {}) {
+  if (args[0] === "update") {
+    const { updateInstallation } = await import("./update.mjs");
+    return updateInstallation(args.slice(1), io);
+  }
   const parsed = parseArgs(args);
   if (parsed.action === "help") {
     io.stdout.write(helpText());
@@ -780,5 +787,27 @@ export async function main(args, io = process, runtime = {}) {
     return await runPi({ action: "launch", nonInteractive: false, options: { piArgs: [] } }, io, runtime, true);
   }
   if (parsed.action === "config") return configResult(parsed, io, runtime);
+  if (parsed.nonInteractive && (!parsed.options.interactionMode || ["plan", "research"].includes(parsed.options.interactionMode))) {
+    const controller = new AbortController();
+    const interrupt = () => controller.abort(new Error("Interrupted; completed files and sessions are retained."));
+    process.once("SIGINT", interrupt); process.once("SIGTERM", interrupt);
+    try {
+      const spec = buildPiLaunchSpec(parsed, runtime);
+      const override = {};
+      for (const [flag, key] of [["--provider", "provider"], ["--model", "model"], ["--thinking", "thinking"]]) {
+        const value = lastOption(parsed.options.piArgs, flag); if (value) override[key] = value;
+      }
+      const { runLocalStudy } = await createJiti(import.meta.url).import(join(PACKAGE_ROOT, "src/cli/local-study.ts"));
+      const result = await runLocalStudy({ packageRoot: PACKAGE_ROOT, cwd: spec.cwd,
+        request: buildTaskPrompt(parsed.options, spec.cwd), env: spec.env,
+        planOnly: parsed.options.interactionMode === "plan", reportProject: parsed.options.reportProject,
+        reportGoal: parsed.options.reportGoal, modelOverride: override, signal: controller.signal,
+        onProgress: progress => io.stderr.write(`[SeekBrain local] ${progress.stage}${progress.task_id ? ` (${progress.task_id})` : ""}\n`),
+      });
+      io.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      return result.ok === false || result.report_status === "draft" ? 1 : 0;
+    } catch (error) { io.stderr.write(`seekbrain: ${error.message}\n`); return controller.signal.aborted ? 130 : 1; }
+    finally { process.removeListener("SIGINT", interrupt); process.removeListener("SIGTERM", interrupt); }
+  }
   return await runPi(parsed, io, runtime);
 }

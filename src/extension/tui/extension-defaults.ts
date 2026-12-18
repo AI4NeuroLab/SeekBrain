@@ -91,14 +91,14 @@ function startHint(theme: any, expanded: boolean, narrow = false): string {
     + action(theme, "ctrl+o", expanded ? "compact" : "guide")
     + (narrow
       ? ""
-      : theme.fg("dim", "  ·  ") + action(theme, "/seekbrain-setup", "models"));
+      : theme.fg("dim", "  ·  ") + action(theme, "/setup", "models"));
 }
 
 function detailRows(theme: any): Array<[string, string]> {
   return [
     ["START", theme.fg("text", "Type a question, discuss a plan, or request an analysis")],
     ["MODES", theme.fg("dim", "/ask · /plan · /research · /deep-research")],
-    ["MODELS", action(theme, "/seekbrain-setup", "choose Primary / Fast models")],
+    ["MODELS", action(theme, "/setup", "choose Primary / Fast models")],
     ["KEYS", theme.fg("dim", "esc interrupt · ctrl+p models · shift+tab thinking · ctrl+c clear · ctrl+d exit")],
     ["LOADED", theme.fg("dim", `mode controls · task activity · usage footer · ${workspaceName()}`)],
   ];

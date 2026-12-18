@@ -66,3 +66,27 @@ export async function setupPushSubscription(locale: string): Promise<boolean> {
   });
   return attempt;
 }
+
+const preferenceKey = "seekbrain:task-notifications";
+export function taskNotificationsEnabled() {
+  if (typeof window === "undefined" || !("Notification" in window) || Notification.permission !== "granted") return false;
+  try { return localStorage.getItem(preferenceKey) !== "off"; } catch { return true; }
+}
+
+export async function setTaskNotifications(enabled: boolean, locale: string) {
+  if (enabled) {
+    if (!("Notification" in window) || await Notification.requestPermission() !== "granted") return false;
+    localStorage.setItem(preferenceKey, "on");
+    void setupPushSubscription(locale);
+  } else {
+    if (isPushSupported()) {
+      await activeSubscriptionPromise;
+      const registration = await navigator.serviceWorker.getRegistration();
+      const subscription = await registration?.pushManager.getSubscription();
+      if (subscription) await subscription.unsubscribe();
+      activeSubscriptionPromise = null;
+    }
+    localStorage.setItem(preferenceKey, "off");
+  }
+  return true;
+}

@@ -5,6 +5,8 @@ import { existsSync, readFileSync, createWriteStream, mkdirSync } from "node:fs"
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { installPdfFontFallback } from "../src/platform/pdf-font-fallback.mjs";
+
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(join(packageRoot, "package.json"));
 const PDFDocument = require("pdfkit");
@@ -84,6 +86,17 @@ const fonts = {
   sans: "Helvetica",
   mono: "Courier",
 };
+const cjkFont = resolveOptionalFont([
+  process.env.SEEKBRAIN_PDF_CJK_FONT,
+  join(packageRoot, "assets/fonts/DroidSansFallbackFull.ttf"),
+]);
+if (cjkFont) doc.registerFont("SeekBrain-CJK", cjkFont);
+// STIXGeneral and Droid do not cover IPA/modifier letters or most Unicode
+// superscripts/subscripts. Bundle this face so scientific text is portable.
+const unicodeFont = resolveOptionalFont([join(packageRoot, "assets/fonts/DejaVuSans.ttf")]);
+if (unicodeFont) doc.registerFont("SeekBrain-Unicode", unicodeFont);
+installPdfFontFallback(doc, [fonts.body, unicodeFont ? "SeekBrain-Unicode" : undefined, cjkFont ? "SeekBrain-CJK" : undefined]);
+
 const textWidth = () => doc.page.width - doc.page.margins.left - doc.page.margins.right;
 const pageBottom = () => doc.page.height - doc.page.margins.bottom;
 const ensureSpace = (height) => { if (doc.y + height > pageBottom()) doc.addPage(); };

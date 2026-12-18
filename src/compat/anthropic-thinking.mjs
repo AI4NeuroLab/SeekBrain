@@ -1,3 +1,4 @@
+import { googleThinkingOptions } from "./google-thinking.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -245,6 +246,9 @@ export function installAnthropicThinkingCompatibility(runtime, options = {}) {
     const original = runtime[name];
     if (typeof original !== "function" || original[INSTALLED]) continue;
     const wrapped = function(model, context, streamOptions) {
+      if (name === "streamSimple" && model?.api === "google-generative-ai") {
+        return original.call(this, model, context, googleThinkingOptions(model, streamOptions));
+      }
       // Native Anthropic and other models retain pi's own behavior. The relay's
       // disabled mid-conversation effort feature also disables its drop_block.
       if (model?.api !== "anthropic-messages" || model.compat?.supportsMidConvoEffort !== false || !/^claude-opus-5-5(?:$|[-.:])/i.test(model.id)) {

@@ -229,3 +229,10 @@ test("without widgets there is no shared row, and without status the row holds o
   assert.match(html, /extension-status-row/);
   assert.doesNotMatch(html, /extension-status-line/);
 });
+
+test("SeekBrain footer offers only the four research modes", () => {
+  const html = renderStatusBar({ statuses: [{ key: "seekbrain-mode", text: "Plan" }], onCommand() {} });
+  assert.deepEqual([...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(match => match[1]),
+    ["Ask", "Plan", "Research", "Deep Research"]);
+  assert.match(html, /aria-pressed="true"[^>]*>Plan<\/button>/);
+});

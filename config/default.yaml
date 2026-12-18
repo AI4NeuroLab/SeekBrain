@@ -41,10 +41,15 @@ modules:
       max_files: 5
 
 workflow:
-  debug_disk_writes: false
+  debug_disk_writes: true
   seekbrain:
     # Controls web search, page fetching and cached web content; RAG is independent.
     web_search: true
+    # ModelScope defaults enable the ten example recipe skills for Plan only.
+    plan_recipe_skills: true
+    # Optional scientific review after Code; file and integrity checks remain active.
+    validation:
+      enabled: false
     formulation_literature:
       search_result_limit: 4
       timeout_seconds: 600
@@ -148,7 +153,7 @@ agents:
     timeout_seconds: 600
   seekbrain_plan:
     thinking: high
-    timeout_seconds: 1000
+    timeout_seconds: 1800
   seekbrain_formulation:
     thinking: high
     timeout_seconds: 600

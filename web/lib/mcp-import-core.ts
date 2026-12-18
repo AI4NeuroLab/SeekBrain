@@ -1226,3 +1226,4 @@ export function validationProblem(name: string, config: unknown): { problem: str
   }
   return { problem: "no-command-or-url" };
 }
+

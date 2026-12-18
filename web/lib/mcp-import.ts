@@ -467,3 +467,4 @@ export function findLiteralSecretPaths(config: McpServerConfig): McpImportPath[]
   }
   return paths.sort((a, b) => PATH_ORDER.indexOf(a[0]) - PATH_ORDER.indexOf(b[0]));
 }
+

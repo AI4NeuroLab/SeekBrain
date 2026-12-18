@@ -1,3 +1,4 @@
+import { runNativeStudyAgent } from "./native-study-agent-adapter.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import type { AgentConfig } from "../core/index.ts";
@@ -20,6 +21,9 @@ export interface ExistingPiCustomTool {
 }
 
 export interface ExistingPiAgentRequest {
+  agentKind?: "plan" | "native-code";
+  planOutputPaths?: string[];
+  sessionDir?: string;
   runDir: string;
   finalizeTool: string;
   finalizeSchema: unknown;
@@ -77,6 +81,10 @@ export class ExistingPiAgentAdapter {
   }
 
   async run(request: ExistingPiAgentRequest): Promise<ExistingPiAgentResult> {
+    if (request.agentKind) {
+      await this.#options.prepareEnvironment?.();
+      return runNativeStudyAgent(request, { agentDir: this.#options.agentDir, environment: await this.#options.loadEnvironment?.(), codingSdkLoader: this.#options.codingSdkLoader });
+    }
     let session: any;
     let unsubscribe: (() => void) | undefined;
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
