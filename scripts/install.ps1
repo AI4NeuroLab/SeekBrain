@@ -43,6 +43,7 @@ $stage = $null
 $createdEnvironment = $null
 $createdLaunchers = @()
 $committed = $false
+$installFailure = $null
 $originalPath = $env:Path
 
 function Invoke-PrivateNode([string[]]$NodeArguments) {
@@ -62,7 +63,7 @@ function Remove-InstallDirectory([string]$Directory) {
             $cleanupCopy = Join-Path $Cache ('cleanup-' + [Guid]::NewGuid().ToString('N') + '.exe')
             try {
                 [IO.File]::Copy($cleanupNode, $cleanupCopy)
-                & $cleanupCopy -e 'require("node:fs").rmSync(process.argv[1], {recursive:true, force:true, maxRetries:3, retryDelay:200})' $Directory
+                & $cleanupCopy -e "require('node:fs').rmSync(process.argv[1], {recursive:true, force:true, maxRetries:3, retryDelay:200})" $Directory
                 if ($LASTEXITCODE -ne 0) { throw "Directory cleanup failed ($LASTEXITCODE): $Directory" }
             } finally {
                 if (Test-Path -LiteralPath $cleanupCopy) { Remove-Item -LiteralPath $cleanupCopy -Force -ErrorAction SilentlyContinue }
@@ -257,10 +258,9 @@ try {
         $entries = @([IO.Directory]::GetFileSystemEntries($stage) | ForEach-Object { [IO.Path]::GetFileName($_) }) -join ', '
         throw "Bundle extraction is missing verify-release.mjs. Extracted entries: $entries"
     }
-    Write-Host 'Checking private Node, Python and terminal runtime...'
     $node = Join-Path $stage 'runtime\node\node.exe'
-    Invoke-PrivateNode -NodeArguments @((Join-Path $stage 'verify-release.mjs'), '--target', 'win32-x64', '--version', $Version)
     $manifest = [IO.File]::ReadAllText((Join-Path $stage 'bundle.json')) | ConvertFrom-Json
+    if ($manifest.target -cne 'win32-x64' -or $manifest.releaseVersion -cne $Version) { throw 'Unexpected bundle target or version.' }
     if (-not $manifest.git -or $manifest.git.url -notlike 'https://github.com/git-for-windows/git/releases/download/*') { throw 'Missing official Git Bash metadata.' }
     $gitUrl = $manifest.git.url
     if ($channel -eq 'modelscope') { $gitUrl = $base + '/upstream/' + $manifest.git.file }
@@ -268,7 +268,8 @@ try {
     $gitDirectory = Join-Path $stage 'runtime\git'
     Write-Host 'Preparing private Git Bash...'
     Invoke-PrivateNode -NodeArguments @((Join-Path $stage 'install-helpers.mjs'), 'extract-git', $gitArchive, $gitDirectory)
-    Invoke-PrivateNode -NodeArguments @((Join-Path $stage 'verify-release.mjs'), '--target', 'win32-x64', '--version', $Version, '--require-git')
+    Write-Host 'Checking private Node, Python, Git Bash and terminal runtime...'
+    Invoke-PrivateNode -NodeArguments @($verifier, '--target', 'win32-x64', '--version', $Version, '--require-git')
     $pythonVersion = [string]$manifest.python.version
     if ($pythonVersion -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+\z') { throw 'Invalid Python version.' }
     if ($manifest.science) {
@@ -315,6 +316,8 @@ try {
     }
     Write-Host "SeekBrain $Version installed. Open a new terminal, then run: seekbrain setup"
     Write-Host "Or run now: & `"$bin\seekbrain.cmd`" setup"
+} catch {
+    $installFailure = $_
 } finally {
     $env:Path = $originalPath
     try {
@@ -333,3 +336,4 @@ try {
         $ErrorActionPreference = $previousErrorAction
     }
 }
+if ($installFailure) { throw $installFailure }

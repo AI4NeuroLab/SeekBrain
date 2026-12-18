@@ -27,7 +27,7 @@ try {
   } finally { process.off("SIGINT", onInt); process.off("SIGTERM", onTerm); }
   if (code !== 0) throw new Error(`Web release build failed (${code})`);
   await readFile(join(stage, ".next-release/BUILD_ID"));
-  await rm(join(stage, ".next-release/cache"), { recursive: true, force: true });
+  await normalizeWebBuild(join(stage, ".next-release"));
   await rm(join(web, ".next-release"), { recursive: true, force: true });
   await rename(join(stage, ".next-release"), join(web, ".next-release"));
   console.log("SeekBrain production WebUI built: web/.next-release");

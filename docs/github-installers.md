@@ -16,6 +16,24 @@ Set `SEEKBRAIN_INSTALL_PREFIX` and `SEEKBRAIN_INSTALL_CACHE` before installation
 2. An active venv or a named Conda environment supplies its own Python and dependencies.
 3. With no active environment or Conda base, the managed launcher selects the private Python in `environments/`. To explicitly use base, set `SEEKBRAIN_PYTHON` to its interpreter.
 
+## Reproduce a published version
+
+The GitHub installer gets the application and scientific dependencies from GitHub Releases. It does not require a ModelScope account or access to ModelScope. In mainland China, the [ModelScope installer](https://www.modelscope.cn/datasets/SeekBrain/seekbrain-releases) provides the same archives and checksums.
+
+For a reproducible installation, pin both the installer and the application to the version used in the study. For example, after v0.1.6 is published, run the following command on Linux or macOS.
+
+```bash
+curl -fsSL https://github.com/AI4NeuroLab/SeekBrain/releases/download/v0.1.6/install.sh | bash -s -- --version 0.1.6
+```
+
+On Windows x64, run this command in PowerShell.
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/AI4NeuroLab/SeekBrain/releases/download/v0.1.6/install.ps1))) -Version 0.1.6
+```
+
+Open a new terminal and run `seekbrain --version` and `seekbrain doctor`. To use the included Python packages, deactivate any virtual environment or named Conda environment and unset `SEEKBRAIN_PYTHON`. Conda base can stay active.
+
 ## Upgrades and rollback
 
 Run `seekbrain update` to use the current channel or rerun either installer to switch channels. Older managed installations need the installer once. Keep the same installation prefix. The installer leaves user configuration, keys, sessions and custom recipes in place. It prepares and validates a new directory before switching the active version. Restart running clients to load the new code.

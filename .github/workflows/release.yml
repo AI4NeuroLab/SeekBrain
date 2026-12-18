@@ -56,7 +56,11 @@ jobs:
       - run: npm --prefix web ci
       - run: npm run web:build
       - run: npm run pack:check
-      - run: node scripts/build-release.mjs --output releases/ci
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/seekbrain-upstream
+          key: upstream-${{ matrix.target }}-${{ hashFiles('release/targets.json') }}
+      - run: node scripts/build-release.mjs --output releases/ci --cache "${{ runner.temp }}/seekbrain-upstream"
       - name: Check native install, Python, Web UI, PDF and failed upgrades
         env:
           SEEKBRAIN_TEST_RELEASE_DIR: ${{ github.workspace }}/releases/ci

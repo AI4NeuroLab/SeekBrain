@@ -22,6 +22,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
       - name: CLI and Windows runtime contracts
-        run: node --test tests/platform-runtime.mjs tests/bundled-tools.mjs tests/tool-package-selection.mjs tests/phase0-package-cli.mjs tests/setup-cli.mjs tests/windows-runtime.mjs tests/windows-installer.mjs tests/managed-python.test.mjs
+        run: node --test tests/platform-runtime.mjs tests/bundled-tools.mjs tests/tool-package-selection.mjs tests/phase0-package-cli.mjs tests/setup-cli.mjs tests/windows-installer.mjs tests/managed-python.test.mjs
+      # ConPTY can keep worker handles alive after all assertions have finished.
+      - name: Windows terminal and process lifecycle
+        run: node --test --test-force-exit tests/windows-runtime.mjs
       - name: Python, subagent and PDF regressions
         run: npx --no-install vitest run tests/unit/dependency-install.test.ts tests/unit/existing-pi-agent-adapter.test.ts tests/unit/report-pdf-exporter.test.ts
