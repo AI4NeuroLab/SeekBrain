@@ -1,8 +1,6 @@
 # Installing and updating SeekBrain
 
-Use the [one-command installer](../README.md#-install) or [ModelScope](https://www.modelscope.cn/datasets/SeekBrain/seekbrain-releases). The supported platforms are Linux with glibc and macOS on x64 and arm64, plus Windows x64. Start a new terminal and run `seekbrain doctor` to check the installation.
-
-The first installation downloads the application and a separate archive of pinned Python wheels and atlas resources. The installer checks SHA-256 hashes before extraction, installs the wheels offline into a private virtual environment and runs scientific import and data checks. Windows also downloads PortableGit.
+Use the [one-command installer](../README.md#-install). The supported platforms are Linux with glibc and macOS on x64 and arm64, plus Windows x64. Start a new terminal and run `seekbrain doctor` to check the installation.
 
 | Item | Linux and macOS | Windows |
 | --- | --- | --- |
@@ -18,9 +16,7 @@ Set `SEEKBRAIN_INSTALL_PREFIX` and `SEEKBRAIN_INSTALL_CACHE` before installation
 
 ## Reproduce a published version
 
-The GitHub installer gets the application and scientific dependencies from GitHub Releases. It does not require a ModelScope account or access to ModelScope. In mainland China, the [ModelScope installer](https://www.modelscope.cn/datasets/SeekBrain/seekbrain-releases) provides the same archives and checksums.
-
-For a reproducible installation, pin both the installer and the application to the version used in the study. For example, after v0.1.6 is published, run the following command on Linux or macOS.
+For a reproducible installation, pin both the installer and the application to the version used in the study. To install v0.1.6 on Linux or macOS, run the following command.
 
 ```bash
 curl -fsSL https://github.com/AI4NeuroLab/SeekBrain/releases/download/v0.1.6/install.sh | bash -s -- --version 0.1.6

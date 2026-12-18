@@ -66,12 +66,13 @@ await sessionStart({}, ctx);
 assert.equal(typeof headerFactory, "function");
 const header = headerFactory({}, testTheme);
 const compactHeader = header.render(160).join("\n");
-assert.match(compactHeader, /╭─ SeekBrain v0\.1\.4/);
+const { version } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+assert.ok(compactHeader.startsWith(`╭─ SeekBrain v${version} `));
 assert.match(compactHeader, /█▀▀ █▀▀ █▀▀ █▄▀/);
 assert.match(compactHeader, /READY/);
 assert.match(compactHeader, /SCIENTIFIC RESEARCH AGENT/);
 assert.match(compactHeader, /Ask.*Plan.*Research.*Deep Research/);
-assert.match(compactHeader, /Type below to begin.*ctrl\+o guide.*\/seekbrain-setup models/);
+assert.match(compactHeader, /Type below to begin.*ctrl\+o guide.*\/setup models/);
 assert.doesNotMatch(compactHeader, /\/entry/);
 assert.doesNotMatch(compactHeader, /LOADED/);
 for (const width of [1, 8, 48, 80, 160]) {
@@ -81,7 +82,7 @@ header.setExpanded(true);
 const expandedHeader = header.render(160).join("\n");
 assert.match(expandedHeader, /START.*Type a question, discuss a plan, or request an analysis/s);
 assert.match(expandedHeader, /MODES.*\/ask.*\/plan.*\/research/s);
-assert.match(expandedHeader, /MODELS.*\/seekbrain-setup/s);
+assert.match(expandedHeader, /MODELS.*\/setup/s);
 assert.match(expandedHeader, /LOADED.*mode controls.*task activity.*usage footer/s);
 assert.doesNotMatch(expandedHeader, /\/entry/);
 
@@ -98,7 +99,7 @@ async function mainPrompt() {
 let prompt = await mainPrompt();
 assert.match(prompt.systemPrompt, /Current mode: Research/);
 assert.deepEqual(widgets.at(-1), ["seekbrain-workflow", undefined]);
-for (const name of ["ask", "plan", "research", "deep-research", "seekbrain-setup"]) assert.ok(commands.has(name));
+for (const name of ["ask", "plan", "research", "deep-research", "setup", "seekbrain-setup"]) assert.ok(commands.has(name));
 assert.equal(commands.has("neuro"), false);
 await commands.get("plan").handler("", ctx);
 prompt = await mainPrompt();
@@ -156,7 +157,7 @@ assert.match(prompt.systemPrompt, /seekbrain_research_decide/);
 await commands.get("research").handler("", ctx);
 assert.deepEqual(statuses.at(-1), ["seekbrain-mode", "Research"]);
 const { getModeController } = await jiti.import("../src/extension/runtime/mode-controller.ts");
-const projectPath = "/mnt/shared-storage-gpfs2/ai4neuro-share/xiangpeishan/BrainAtlas/Q1_Subclass_diversification/results_20261014_19";
+const projectPath = "/data/example-projects/neuroscience/brain-atlas/cell-type-analysis/subclass-diversification/results_20261014_19";
 getModeController(pi).project = projectPath;
 await toolStart({ toolName: "seekbrain_execution_run", toolCallId: "execution-2" }, ctx);
 for (const [task_id, task_status] of [["T1", "running"], ["T2", "running"], ["T3", "failed"]]) {

@@ -2,6 +2,7 @@
 
 [![Paper](https://img.shields.io/badge/Paper-arXiv-B31B1B?style=flat-square&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2607.29347)
 [![Project Website](https://img.shields.io/badge/Project-Website-7F56D9?style=flat-square&logo=githubpages&logoColor=white)](https://ai4neurolab.github.io/SeekBrain-page/)
+[![GitHub Release](https://img.shields.io/github/v/release/AI4NeuroLab/SeekBrain?style=flat-square&logo=github)](https://github.com/AI4NeuroLab/SeekBrain/releases/latest)
 [![Built on Pi](https://img.shields.io/badge/Built_on-Pi-24292f?style=flat-square)](https://github.com/earendil-works/pi)
 [![License: MIT](https://img.shields.io/badge/License-MIT-175CD3?style=flat-square)](LICENSE)
 
@@ -28,8 +29,6 @@ evidence-grounded conclusions—while keeping researchers in the loop.
 
 ## 📦 Install
 
-Install SeekBrain for your user account. The installer includes the CLI, Web UI, Node.js, Python 3.12 and a separate scientific environment.
-
 **Linux and macOS** (x64 or arm64)
 
 ```bash
@@ -42,23 +41,21 @@ curl -fsSL https://github.com/AI4NeuroLab/SeekBrain/releases/latest/download/ins
 irm https://github.com/AI4NeuroLab/SeekBrain/releases/latest/download/install.ps1 | iex
 ```
 
-The [ModelScope mirror](https://www.modelscope.cn/datasets/SeekBrain/seekbrain-releases) distributes the same builds. Open a new terminal after installation. Re-run the installer to upgrade older managed installations. From v0.1.6, run `seekbrain update`. See [installation, Python selection and rollback](docs/github-installers.md).
-
 ## ⚙️ Setup
 
-The easiest way to configure SeekBrain is the interactive setup wizard:
+Open a new terminal to configure SeekBrain.
 
 ```bash
 seekbrain setup
 ```
 
-Enter the service URL and API key, then choose a model or enter its ID. Run `seekbrain web` for the browser interface.
+Enter your API base URL and key, then select a model or enter its ID.
 
-Then launch SeekBrain:
+<p align="center">
+  <img src="./setup.png" alt="SeekBrain Setup showing the API connection, model selection, and research source" width="100%" />
+</p>
 
-```bash
-seekbrain
-```
+Run `seekbrain` for the CLI or `seekbrain web` to open the browser interface.
 
 <p align="center">
   <img src="./start.png" alt="SeekBrain interactive research session" width="100%" />
@@ -302,12 +299,15 @@ from task-specific residual anatomy.
 
 ## 🤝 Acknowledgements
 
-SeekBrain is built on [Pi](https://github.com/earendil-works/pi), with
+SeekBrain is built on [Pi](https://github.com/earendil-works/pi). We adapted the
+web interface from [pi-web](https://github.com/agegr/pi-web). We thank the
+maintainers and contributors of both projects.
+
 [PDFKit](https://github.com/foliojs/pdfkit),
 [Marked](https://github.com/markedjs/marked), and
-[STIX General](assets/fonts/LICENSE_STIX.txt) supporting scientific reporting.
-We thank their maintainers and the neuroscience researchers and open-data
-initiatives whose datasets, publications, and code enable reproducible discovery.
+[STIX General](assets/fonts/LICENSE_STIX.txt) support scientific reporting.
+We also thank their maintainers and the neuroscience researchers and open-data
+initiatives that share datasets, publications, and code.
 See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licenses and notices.
 
 ## 📜 License

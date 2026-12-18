@@ -108,7 +108,7 @@ describe("interaction modes", () => {
     expect(await readFile(file, "utf8")).toBe("Existing background material.");
   });
   it("keeps the full project path, times the current operation and shows only active or failed tasks", () => {
-    const projectPath = "/mnt/shared-storage-gpfs2/ai4neuro-share/xiangpeishan/BrainAtlas/Q1_Subclass_diversification/results_20261014_19";
+    const projectPath = "/data/example-projects/neuroscience/brain-atlas/cell-type-analysis/subclass-diversification/results_20261014_19";
     expect(activityLines({ projectPath, activity: "Executing tasks", elapsedMs: 80_000,
       tasks: [{ id: "T1", status: "complete" }, { id: "T2", status: "running" }, { id: "T3", status: "failed" }, { id: "T4", status: "pending" }, { id: "T5", status: "partial" }], outputs: []
     })).toEqual([projectPath, "Executing tasks  1m20s", "  ● T2", "  × T3"]);

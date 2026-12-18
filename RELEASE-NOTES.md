@@ -1,9 +1,8 @@
 # SeekBrain 0.1.6
 
-- Install the CLI, Web UI and a private scientific Python environment from GitHub or ModelScope.
-- Run `seekbrain setup` to configure a URL, API key and model. The Web UI shares these settings.
-- Manage Analysis, Plan and Report recipes in the Web UI.
-- Upgrade a managed installation with `seekbrain update`. An unchanged science environment is checked and reused.
-- Conda base uses SeekBrain Python. Activated project environments and explicit `SEEKBRAIN_PYTHON` choices take priority.
+- [Install SeekBrain](https://github.com/AI4NeuroLab/SeekBrain#-install) with one command on Linux, macOS, or Windows.
+- Run `seekbrain setup` to configure your API connection and model. The CLI and Web UI share these settings.
+- Run `seekbrain web` to manage Analysis, Plan, and Report recipes in the browser.
+- Use `seekbrain update` for future upgrades.
 
-For installations from GitHub 0.1.4 or ModelScope 0.1.5, re-run the installer once. Restart existing sessions after upgrading.
+If you use an earlier version, run the installer once and restart SeekBrain.
