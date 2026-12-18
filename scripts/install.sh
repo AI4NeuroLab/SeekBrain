@@ -103,6 +103,18 @@ EOF
     say "SeekBrain $version is already installed."
     return 0
   fi
+  # An out-of-date mirror must never roll a newer client back implicitly.
+  if [ -n "${SEEKBRAIN_UPDATE_CURRENT:-}" ]; then
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'Expected a stable version for update.'
+    if ! awk -v current="$SEEKBRAIN_UPDATE_CURRENT" -v next_version="$version" 'BEGIN {
+      split(current, a, "[.]"); split(next_version, b, "[.]")
+      for (i=1; i<=3; i++) if (a[i]+0 != b[i]+0) exit (b[i]+0 > a[i]+0 ? 0 : 1)
+      exit 1
+    }'; then
+      say "Keeping SeekBrain $SEEKBRAIN_UPDATE_CURRENT. Use update --version to select an older release."
+      return 0
+    fi
+  fi
   asset=seekbrain-$version-$target.tar.gz
   if [ -z "$checksums" ]; then
     checksums=$transaction/SHA256SUMS

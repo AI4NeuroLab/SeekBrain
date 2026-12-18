@@ -208,6 +208,13 @@ try {
         Write-Host "SeekBrain $Version is already installed."
         return
     }
+    if ($env:SEEKBRAIN_UPDATE_CURRENT) {
+        if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a stable version for update.' }
+        if ([version]$Version -lt [version]$env:SEEKBRAIN_UPDATE_CURRENT) {
+            Write-Host "Keeping SeekBrain $env:SEEKBRAIN_UPDATE_CURRENT. Use update --version to select an older release."
+            return
+        }
+    }
     $asset = "seekbrain-$Version-windows-x64.zip"
     if (-not $Checksums) {
         $Checksums = Join-Path $stage 'SHA256SUMS'

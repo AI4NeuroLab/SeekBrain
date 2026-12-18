@@ -51,13 +51,14 @@ test("real release installs, upgrades and preserves Python/configuration after a
   const target = `${process.platform}-${process.arch}`;
   const metadata = JSON.parse(await readFile(join(output, `${target}.json`), "utf8"));
   const version = metadata.releaseVersion;
+  let latest = version;
   const parent = process.env.SEEKBRAIN_TEST_ROOT || tmpdir();
   await mkdir(parent, { recursive: true });
   const root = await mkdtemp(join(parent, "seekbrain install 中文 ' "));
   let corruptChecksums = false;
   const server = createServer((request, response) => {
     const path = new URL(request.url, "http://localhost").pathname;
-    if (path.endsWith("/version.txt")) return response.end(version + "\n");
+    if (path.endsWith("/version.txt")) return response.end(latest + "\n");
     if (path.endsWith("/SHA256SUMS")) return response.end(`${corruptChecksums ? "0".repeat(64) : metadata.sha256}  ${metadata.file}\n`);
     if (path.endsWith("/" + metadata.science.file)) return createReadStream(join(output, metadata.science.file)).pipe(response);
     if (path.endsWith("/" + metadata.file)) return createReadStream(join(output, metadata.file)).pipe(response);
@@ -131,6 +132,12 @@ test("real release installs, upgrades and preserves Python/configuration after a
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /already installed/);
     assert.equal(await readPointer(), initial);
+    latest = "0.0.1";
+    result = await launch("seekbrain", ["update"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Keeping SeekBrain/);
+    assert.equal(await readPointer(), initial);
+    latest = version;
     const environments = await readdir(join(prefix, "environments")); assert.equal(environments.length, 1);
     const marker = join(prefix, "environments", environments[0], "preserved-marker.txt"); await writeFile(marker, "installed analysis environment");
     const rc = !windows && await readFile(join(home, ".bashrc"), "utf8");
