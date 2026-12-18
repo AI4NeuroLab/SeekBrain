@@ -99,6 +99,10 @@ EOF
     version=$(tr -d '\r\n' < "$transaction/version.txt")
     [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]] || die 'Release metadata contains an invalid version.'
   fi
+  if [ "${SEEKBRAIN_UPDATE_CURRENT:-}" = "$version" ]; then
+    say "SeekBrain $version is already installed."
+    return 0
+  fi
   asset=seekbrain-$version-$target.tar.gz
   if [ -z "$checksums" ]; then
     checksums=$transaction/SHA256SUMS

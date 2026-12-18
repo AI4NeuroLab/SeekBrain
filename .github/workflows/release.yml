@@ -1,0 +1,141 @@
+name: SeekBrain release
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified version from main to GitHub and ModelScope
+        type: boolean
+        required: true
+        default: false
+  push:
+    branches: ['release/**']
+permissions:
+  contents: read
+concurrency:
+  group: seekbrain-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.info.outputs.matrix }}
+      version: ${{ steps.info.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.22.1'
+      - id: info
+        run: |
+          echo "matrix=$(node scripts/release-matrix.mjs)" >> "$GITHUB_OUTPUT"
+          version=$(node -p 'require("./package.json").version')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$version" = "$(node -p 'require("./web/package.json").version')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          node scripts/open-source-audit.mjs
+
+  build:
+    needs: metadata
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.metadata.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.22.1'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+      - run: npm ci --include=optional
+      - run: npm run test:release
+      - run: npm --prefix web ci
+      - run: npm run web:build
+      - run: npm run pack:check
+      - run: node scripts/build-release.mjs --output releases/ci
+      - name: Check native install, Python, Web UI, PDF and failed upgrades
+        env:
+          SEEKBRAIN_TEST_RELEASE_DIR: ${{ github.workspace }}/releases/ci
+        run: node --test tests/release-installer.mjs
+      - uses: actions/upload-artifact@v6
+        with:
+          name: seekbrain-${{ matrix.target }}
+          path: releases/ci/*
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+  collect:
+    needs: [metadata, build]
+    runs-on: ubuntu-24.04
+    outputs:
+      archive: ${{ steps.artifacts.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.22.1'
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: seekbrain-*
+          path: releases/ci
+          merge-multiple: true
+      - run: |
+          node scripts/collect-release.mjs releases/ci
+          test "$(jq -r .sourceCommit releases/ci/release-manifest.json)" = "$GITHUB_SHA"
+          test "$(cat releases/ci/version.txt)" = "${{ needs.metadata.outputs.version }}"
+          python3 scripts/prepare-mirror.py releases/ci
+      - id: artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: verified-release
+          path: releases/ci/*
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: [metadata, collect]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.metadata.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: verified-release
+          path: releases/ci
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install modelscope-hub==0.6.1
+      - name: Validate and create a new draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python scripts/prepare-mirror.py releases/ci
+          test "$(gh api repos/$GITHUB_REPOSITORY/commits/main --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION --jq 'length')" = 0
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "SeekBrain v$VERSION" --notes-file RELEASE-NOTES.md releases/ci/*
+      - name: Upload versioned mirror assets
+        env:
+          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+        run: python scripts/prepare-mirror.py releases/ci --publish stage
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "v$VERSION" --draft=false --latest
+      - name: Activate the mirror
+        env:
+          MODELSCOPE_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
+        run: python scripts/prepare-mirror.py releases/ci --publish activate

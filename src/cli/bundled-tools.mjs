@@ -14,15 +14,14 @@ export function configureBundledTools(env = process.env, root = packageRoot, pla
   let toolRoot;
   try { toolRoot = dirname(createRequire(join(root, "package.json")).resolve(`${name}/package.json`)); }
   catch {
-    // Source checkouts use the sibling packages before their first npm release.
-    // This build script and packages/ are deliberately excluded from npm packs.
-    if (existsSync(join(root, "scripts", "bundle-tools.mjs"))) toolRoot = join(root, "packages", name);
-    else throw new Error(`Required tool package ${name} is missing. Reinstall with: npm install -g seekbrain --include=optional. Do not use --omit=optional.`);
+    // Source checkouts use the same native package as release builds.
+    if (existsSync(join(root, "packages", name, "package.json"))) toolRoot = join(root, "packages", name);
+    else throw new Error(`Required tool package ${name} is missing. Run the SeekBrain installer again.`);
   }
   const directory = join(toolRoot, "bin");
   for (const tool of ["fd", "rg"]) {
     try { accessSync(join(directory, platform === "win32" ? `${tool}.exe` : tool), platform === "win32" ? constants.F_OK : constants.X_OK); }
-    catch { throw new Error(`${tool} in ${name} is missing or not executable. Reinstall with: npm install -g seekbrain --include=optional.`); }
+    catch { throw new Error(`${tool} in ${name} is missing or not executable. Run the SeekBrain installer again.`); }
   }
   prependPath(env, directory, platform);
   return directory;

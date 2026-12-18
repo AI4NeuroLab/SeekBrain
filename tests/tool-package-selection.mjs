@@ -48,9 +48,9 @@ test("npm downloads only the matching platform package; omitted tools give a cle
         archive: await readFile(join(artifacts, info.filename)), filename: info.filename,
       };
     }
-    const main = JSON.parse(await readFile(join(source, "package.json"), "utf8"));
+    const optionalDependencies = Object.fromEntries(Object.entries(packages).map(([name, item]) => [name, item.pkg.version]));
     await writeFile(join(fixture, "package.json"), JSON.stringify({
-      name: "seekbrain-tool-selection-fixture", version: "1.0.0", optionalDependencies: main.optionalDependencies,
+      name: "seekbrain-tool-selection-fixture", version: "1.0.0", optionalDependencies,
     }));
     const [fixturePack] = JSON.parse(await npm(["pack", "--json", "--ignore-scripts", "--pack-destination", artifacts], fixture, env));
     const downloads = [];
@@ -105,7 +105,7 @@ test("npm downloads only the matching platform package; omitted tools give a cle
     try { omittedDirectory = configureBundledTools({}, omittedPrefix); }
     catch (error) { missingError = error; }
     assert.ok(missingError, `Expected omitted dependency to be missing; resolved ${omittedDirectory}`);
-    assert.match(missingError.message, /--include=optional/);
+    assert.match(missingError.message, /installer again/);
   } finally {
     if (server?.listening) await new Promise((resolve) => server.close(resolve));
     await rm(root, { recursive: true, force: true });

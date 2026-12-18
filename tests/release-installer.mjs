@@ -79,12 +79,12 @@ test("real release installs, upgrades and preserves Python/configuration after a
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const command = name => join(bin, name + (windows ? ".cmd" : ""));
     async function launch(name, args) {
-      if (!windows) return run(command(name), args, env, 60000);
+      if (!windows) return run(command(name), args, env, args[0] === "update" ? 900000 : 60000);
       // Invoke through PowerShell's argument array to preserve Unicode and spaces.
       const script = join(root, "launch-test.ps1");
       await writeFile(script, '$v = Get-Content -Raw -Encoding UTF8 -LiteralPath $env:SEEKBRAIN_TEST_ARGS | ConvertFrom-Json\n& $env:SEEKBRAIN_TEST_COMMAND @v\nexit $LASTEXITCODE\n');
       const params = join(root, "arguments.json"); await writeFile(params, JSON.stringify(args));
-      return run(shell, ["-NoProfile", "-NonInteractive", "-File", script], { ...env, SEEKBRAIN_TEST_ARGS: params, SEEKBRAIN_TEST_COMMAND: command(name) }, 60000);
+      return run(shell, ["-NoProfile", "-NonInteractive", "-File", script], { ...env, SEEKBRAIN_TEST_ARGS: params, SEEKBRAIN_TEST_COMMAND: command(name) }, args[0] === "update" ? 900000 : 60000);
     }
     result = await launch("seekbrain", ["--version"]); assert.equal(result.status, 0, result.stderr); assert.equal(result.stdout.trim(), metadata.appVersion);
     result = await launch("seekbrain", ["--help"]); assert.equal(result.status, 0, result.stderr); assert.match(result.stdout, /^SeekBrain /);
@@ -127,13 +127,19 @@ test("real release installs, upgrades and preserves Python/configuration after a
     const pointer = windows ? join(prefix, "current.cmd") : join(prefix, "current");
     const readPointer = () => windows ? readFile(pointer, "utf8") : readlink(pointer);
     const initial = await readPointer();
+    result = await launch("seekbrain", ["update"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /already installed/);
+    assert.equal(await readPointer(), initial);
     const environments = await readdir(join(prefix, "environments")); assert.equal(environments.length, 1);
     const marker = join(prefix, "environments", environments[0], "preserved-marker.txt"); await writeFile(marker, "installed analysis environment");
     const rc = !windows && await readFile(join(home, ".bashrc"), "utf8");
     // A mutable release can replace an asset without changing its filename.
     // Old cached bytes must be refreshed using the current SHA256SUMS.
     await writeFile(join(root, "cache", metadata.file), "stale cached artifact");
-    result = await run(shell, installerArgs(options, !windows), env);
+    await rm(join(root, "cache", metadata.science.file));
+    result = await launch("seekbrain", ["update", "--version", version]);
+    await assert.rejects(access(join(root, "cache", metadata.science.file)));
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const upgraded = await readPointer(); assert.notEqual(upgraded, initial);
     assert.equal(await readFile(marker, "utf8"), "installed analysis environment");

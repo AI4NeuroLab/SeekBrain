@@ -50,6 +50,31 @@ function Invoke-PrivateNode([string[]]$NodeArguments) {
     if ($LASTEXITCODE -ne 0) { throw "Bundle validation failed ($LASTEXITCODE)." }
 }
 
+function Remove-InstallDirectory([string]$Directory) {
+    if (-not $Directory -or -not (Test-Path -LiteralPath $Directory)) { return }
+    try {
+        # Node handles long Windows paths that Windows PowerShell 5.1 cannot remove.
+        $cleanupNode = $null
+        if ($stage) { $cleanupNode = Join-Path $stage 'runtime\node\node.exe' }
+        if ($cleanupNode -and (Test-Path -LiteralPath $cleanupNode -PathType Leaf)) {
+            # Run a temporary copy outside the directory being removed: Windows
+            # cannot delete a running node.exe from inside its own install tree.
+            $cleanupCopy = Join-Path $Cache ('cleanup-' + [Guid]::NewGuid().ToString('N') + '.exe')
+            try {
+                [IO.File]::Copy($cleanupNode, $cleanupCopy)
+                & $cleanupCopy -e 'require("node:fs").rmSync(process.argv[1], {recursive:true, force:true, maxRetries:3, retryDelay:200})' $Directory
+                if ($LASTEXITCODE -ne 0) { throw "Directory cleanup failed ($LASTEXITCODE): $Directory" }
+            } finally {
+                if (Test-Path -LiteralPath $cleanupCopy) { Remove-Item -LiteralPath $cleanupCopy -Force -ErrorAction SilentlyContinue }
+            }
+        } else {
+            Remove-Item -LiteralPath $Directory -Recurse -Force -ErrorAction Stop
+        }
+    } catch {
+        Write-Warning "Could not remove temporary installation files at $Directory. The original installation error is preserved. $($_.Exception.Message)"
+    }
+}
+
 function Write-AtomicAscii([string]$Destination, [string]$Content) {
     $temporary = $Destination + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
     try {
@@ -156,7 +181,14 @@ try {
     $bin = Join-Path $Prefix 'bin'
     New-Item -ItemType Directory -Force -Path $Prefix, $Cache, $bin | Out-Null
     $lockPath = Join-Path $Prefix '.install.lock'
-    $lock = [IO.File]::Open($lockPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    # Reuse a stale lock file; the exclusive OS handle determines ownership.
+    # Windows closes the handle and deletes the lock even if PowerShell is killed.
+    try {
+        $lock = [IO.FileStream]::new($lockPath, [IO.FileMode]::OpenOrCreate,
+            [IO.FileAccess]::Write, [IO.FileShare]::None, 4096, [IO.FileOptions]::DeleteOnClose)
+    } catch [IO.IOException] {
+        throw "Cannot acquire the installation lock: $lockPath. Another installer may still be running; close it and retry. Details: $($_.Exception.Message)"
+    }
     $marker = 'SeekBrain managed launcher'
     foreach ($command in @('seekbrain', 'seekbrain-pdf')) {
         $launcher = Join-Path $bin "$command.cmd"
@@ -171,6 +203,10 @@ try {
         Get-Download "$base/latest/download/version.txt" $versionFile
         $Version = [IO.File]::ReadAllText($versionFile).Trim()
         if ($Version -cnotmatch '\A[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?\z') { throw 'Invalid release version metadata.' }
+    }
+    if ($env:SEEKBRAIN_UPDATE_CURRENT -eq $Version) {
+        Write-Host "SeekBrain $Version is already installed."
+        return
     }
     $asset = "seekbrain-$Version-windows-x64.zip"
     if (-not $Checksums) {
@@ -276,12 +312,16 @@ try {
     $env:Path = $originalPath
     try {
         if (-not $committed) {
-            if ($stage -and (Test-Path -LiteralPath $stage)) { Remove-Item -LiteralPath $stage -Recurse -Force }
-            if ($createdEnvironment -and (Test-Path -LiteralPath $createdEnvironment)) { Remove-Item -LiteralPath $createdEnvironment -Recurse -Force }
-            foreach ($launcher in $createdLaunchers) { if (Test-Path -LiteralPath $launcher) { Remove-Item -LiteralPath $launcher -Force } }
+            # Clean environments before removing the private Node used for long paths.
+            Remove-InstallDirectory $createdEnvironment
+            Remove-InstallDirectory $stage
+            foreach ($launcher in $createdLaunchers) {
+                try { if (Test-Path -LiteralPath $launcher) { Remove-Item -LiteralPath $launcher -Force -ErrorAction Stop } }
+                catch { Write-Warning "Could not remove temporary launcher: $launcher" }
+            }
         }
     } finally {
-        if ($lock) { $lock.Dispose(); Remove-Item -LiteralPath $lockPath -Force }
+        if ($lock) { $lock.Dispose() }
         $ProgressPreference = $previousProgress
         $ErrorActionPreference = $previousErrorAction
     }

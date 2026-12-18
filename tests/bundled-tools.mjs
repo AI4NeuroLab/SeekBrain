@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { configureBundledTools } from "../src/cli/bundled-tools.mjs";
-import { TOOL_PACKAGES } from "../src/cli/tool-packages.mjs";
+import { TOOL_PACKAGES, TOOL_PACKAGE_VERSION } from "../src/cli/tool-packages.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 test("all bundled platforms and licenses match the checksum manifest", async () => {
@@ -19,11 +19,10 @@ test("all bundled platforms and licenses match the checksum manifest", async () 
   for (const [target, name] of Object.entries(TOOL_PACKAGES)) {
     const directory = join(root, "packages", name);
     const pkg = JSON.parse(await readFile(join(directory, "package.json"), "utf8"));
-    assert.equal(main.optionalDependencies[name], pkg.version);
+    assert.equal(TOOL_PACKAGE_VERSION, pkg.version);
     assert.deepEqual(pkg.os, [target.split("-")[0]]);
     assert.deepEqual(pkg.cpu, [target.split("-")[1]]);
-    assert.equal(lock.packages[`node_modules/${name}`].version, pkg.version);
-    assert.equal(lock.packages[`node_modules/${name}`].optional, true);
+    assert.equal(lock.packages[`node_modules/${name}`], undefined);
     const checksums = JSON.parse(await readFile(join(directory, "manifest.json"), "utf8"));
     assert.equal(Object.keys(checksums.archives).length, 2);
     for (const [path, expected] of Object.entries(checksums.files)) {
@@ -40,7 +39,7 @@ test("all bundled platforms and licenses match the checksum manifest", async () 
       assert.deepEqual(env.PATH.split(delimiter), [directory, "/existing/tools"]);
     }
   }
-  assert.throws(() => configureBundledTools({}, "/nonexistent", "linux", "x64"), /--include=optional/);
+  assert.throws(() => configureBundledTools({}, "/nonexistent", "linux", "x64"), /installer again/);
   const windows = { Path: "C:\\Windows\\System32;C:\\Python" };
   const windowsDirectory = configureBundledTools(windows, root, "win32", "x64");
   configureBundledTools(windows, root, "win32", "x64");

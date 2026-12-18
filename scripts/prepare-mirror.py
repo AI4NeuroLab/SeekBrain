@@ -37,7 +37,10 @@ def prepare(assets, dest, partial=False):
                 raise ValueError('Asset missing from SHA256SUMS')
     for name, digest in sums.items():
         with (assets / name).open('rb') as file:
-            if hashlib.file_digest(file, 'sha256').hexdigest() != digest:
+            result = hashlib.sha256()
+            for block in iter(lambda: file.read(1024 * 1024), b''):
+                result.update(block)
+            if result.hexdigest() != digest:
                 raise ValueError(f'Invalid checksum for {name}')
     if (assets / 'version.txt').read_text().strip() != version:
         raise ValueError('Inconsistent version pointer')

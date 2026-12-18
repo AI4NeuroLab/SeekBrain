@@ -1,4 +1,4 @@
-SeekBrain 0.1.4
+SeekBrain 0.1.6
 
 Usage:
   seekbrain [options] [-- <pi-args...>]
@@ -8,13 +8,15 @@ Usage:
   seekbrain setup
   seekbrain web [--cwd <path>] [--port <port>]
   seekbrain doctor
+  seekbrain update [--version <version>]
   seekbrain config <show|list|get|set|unset|init> [options]
 
 Commands:
   resume <session>      Resume a SeekBrain conversation session
   run                  Run a non-interactive analysis task
   report <project>     Generate a report from validated study results
-  setup                Configure providers, models, and research source
+  setup                Configure API, models, and research source
+  update               Update a managed installation or select a release
   doctor               Check Node, Pi, Python, and package dependencies
   config show          Show configuration paths; add --effective for merged values
   config list [prefix] List effective public configuration values and their sources

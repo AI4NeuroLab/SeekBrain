@@ -1,3 +1,4 @@
+import { windowsPowerShellEnvironment } from "../platform/environment.mjs";
 import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -25,7 +26,9 @@ export function updateInstallation(args, io = process, run = spawnSync) {
     : [script, "--no-modify-path", "--prefix", prefix, "--bin-dir", binDir, "--cache", cache];
   if (args.length) options.push(windows ? "-Version" : "--version", args[1]);
   const env = { ...io.env, SEEKBRAIN_UPDATE_CHANNEL: channel };
-  const result = run(windows ? "powershell.exe" : "bash", options, { stdio: "inherit", env, windowsHide: true });
+  if (!args.length) env.SEEKBRAIN_UPDATE_CURRENT = JSON.parse(readFileSync(join(root, "bundle.json"), "utf8")).releaseVersion;
+  else delete env.SEEKBRAIN_UPDATE_CURRENT;
+  const result = run(windows ? "powershell.exe" : "bash", options, { stdio: "inherit", env: windows ? windowsPowerShellEnvironment(env) : env, windowsHide: true });
   if (result.error) throw result.error;
   return result.status ?? 1;
 }

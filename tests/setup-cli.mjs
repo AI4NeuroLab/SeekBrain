@@ -17,15 +17,15 @@ const shanghaiLiterature = await collectLiteratureProvider({
   },
   async text(message) { shanghaiUrlPrompt = message; return ""; },
 }, { SEEKBRAIN_AILAB_RAG_BASE_URL: "https://paper-rag.example" });
-assert.equal(shanghaiOption.label, "Shanghai AI Lab Paper RAG");
+assert.equal(shanghaiOption.label, "Literature RAG");
 assert.deepEqual(literatureOptions.map((item) => item.id), ["semantic_scholar", "pubmed", "ailab_rag", "none"]);
 assert.equal(literatureOptions[0].label, "Semantic Scholar - https://api.semanticscholar.org/graph/v1");
 assert.equal(literatureOptions[1].label, "PubMed/PMC - https://eutils.ncbi.nlm.nih.gov/entrez/eutils");
 assert.ok(literatureOptions.slice(0, 3).every((item) => item.description === undefined));
 assert.equal(literatureOptions[3].description, "Disable Research Survey, Deep Research, and Recipe Crystallization");
-assert.equal(shanghaiLiterature.label, "Shanghai AI Lab Paper RAG");
+assert.equal(shanghaiLiterature.label, "Literature RAG");
 assert.equal(shanghaiLiterature.baseUrl, "https://paper-rag.example");
-assert.equal(shanghaiUrlPrompt, "Shanghai AI Lab Paper RAG base URL");
+assert.equal(shanghaiUrlPrompt, "Literature RAG base URL");
 assert.doesNotMatch(shanghaiUrlPrompt, /https?:\/\//);
 await assert.rejects(
   collectLiteratureProvider({

@@ -44,7 +44,7 @@ assert.equal(parseArgs(["report", "results/project"]).action, "launch");
 assert.equal(manifest.bin.seekbrain, "./bin/seekbrain.mjs");
 assert.equal(manifest.bin["seekbrain-pdf"], "./bin/seekbrain-pdf.mjs");
 assert.deepEqual(manifest.piConfig, { name: "seekbrain", configDir: ".pi" });
-assert.ok(manifest.files.includes("bin"));
+assert.ok(manifest.files.includes("bin/*.mjs"));
 assert.match(binSource, /^#!\/usr\/bin\/env node/);
 function capture() {
   let stdout = "";
