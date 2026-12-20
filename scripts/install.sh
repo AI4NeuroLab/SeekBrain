@@ -90,9 +90,13 @@ EOF
   trap 'exit 130' INT
   trap 'exit 143' TERM
   transaction=$(mktemp -d "$cache/.transaction-XXXXXXXX")
+  ventura=0
+  if [ "$target" = macos-x64 ] && [[ "$(sw_vers -productVersion)" = 13.* ]]; then ventura=1; fi
   fetch() {
     command -v curl >/dev/null || die 'Downloading requires curl.'
-    curl --fail --location --silent --show-error --retry 2 --connect-timeout 15 --max-time 600 "$1" -o "$2" || die "Download failed: $1"
+    local options=(--connect-timeout 15)
+    if [ "$ventura" = 1 ]; then options=(--http1.1 --connect-timeout 60); fi
+    curl --fail --location --silent --show-error --retry 2 "${options[@]}" --max-time 600 "$1" -o "$2" || die "Download failed: $1"
   }
   if [ -z "$version" ]; then
     fetch "${base%/}/latest/download/version.txt" "$transaction/version.txt"
@@ -143,7 +147,59 @@ EOF
   python_version=$("$node" -p 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).python.version' "$stage/bundle.json")
   [[ "$python_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 'Invalid Python version in bundle.'
   if "$node" -e 'process.exit(require(process.argv[1]).science ? 0 : 1)' "$stage/bundle.json"; then
-    "$node" "$stage/app/src/cli/modelscope-science.mjs" "$stage" "$prefix" "$cache" "${base%/}" || die 'Science setup failed. Previous installation retained.'
+    science="$stage/app/src/cli/modelscope-science.mjs"
+    if [ "$ventura" = 1 ] && [ "$version" = 0.1.6 ]; then
+      # The published Intel pack pins macOS 14 wheels. Adapt only temporary
+      # copies of its helpers. The verified bundle and archive stay intact.
+      export SEEKBRAIN_UPDATE_CHANNEL="$channel"
+      cat > "$transaction/science.py" <<'PY'
+def add_ventura_wheels(unpacked):
+    origins = ['https://files.pythonhosted.org']
+    if os.environ['SEEKBRAIN_UPDATE_CHANNEL'] == 'modelscope':
+        origins.insert(0, 'https://mirrors.cloud.tencent.com/pypi')
+    pins = [
+        ('44/37/e669fe6cbb2b96c62f6bbedc6a81c0f3b7362f6a59230b23caa673a85721',
+         'numpy-2.3.5-cp312-cp312-macosx_10_13_x86_64.whl',
+         '74ae7b798248fe62021dbf3c914245ad45d1a6b0cb4a29ecb4b31d0bfbc4cc3e'),
+        ('18/f7/240c110c08693826b4513a52f5717d62ec7c7af72f2920821247c03b17b3',
+         'scipy-1.18.1-cp312-cp312-macosx_10_15_x86_64.whl',
+         '457fd7a2a8edeb044ab6ffbc0aa03ff6cd18491356e5e0c834d76ce621b916d1'),
+    ]
+    lock = unpacked / 'requirements.lock.txt'
+    lines = lock.read_text().splitlines()
+    for path, filename, sha in pins:
+        name, version, _ = filename.split('-', 2)
+        key = f'{name}=={version} '
+        matches = [i for i, line in enumerate(lines) if line.startswith(key)]
+        if len(matches) != 1:
+            raise RuntimeError(f'Unexpected dependency lock for {name}')
+        wheel = unpacked / 'wheels' / filename
+        for origin in origins:
+            print(f'SeekBrain: Downloading {filename} from {origin}', flush=True)
+            result = subprocess.run(['curl', '--disable', '--http1.1', '--fail', '--location',
+                                     '--show-error', '--retry', '2', '--connect-timeout', '60',
+                                     '--max-time', '600', '--output', str(wheel),
+                                     f'{origin}/packages/{path}/{filename}'])
+            if result.returncode == 0 and digest(wheel) == sha:
+                break
+        else:
+            raise RuntimeError(f'Download or SHA-256 check failed for {filename}')
+        lines[matches[0]] += f' --hash=sha256:{sha}'
+    lock.write_text('\n'.join(lines) + '\n')
+
+PY
+      # Run after archive verification and only when creating an environment.
+      sed '/^                run(\[sys.executable, .*venv.*environment\])/i\
+                add_ventura_wheels(unpacked)
+' "$stage/app/src/cli/modelscope-science.py" >> "$transaction/science.py"
+      sed -e "s|join(root, 'app/src/cli/modelscope-science.py')|fileURLToPath(new URL('./science.py', import.meta.url))|" \
+          -e "s/'--connect-timeout', '15'/'--http1.1', '--connect-timeout', '60'/" \
+          "$science" > "$transaction/science.mjs"
+      grep -q '^                add_ventura_wheels(unpacked)' "$transaction/science.py" &&
+        grep -q "new URL('./science.py'" "$transaction/science.mjs" || die 'Unexpected scientific installation helper.'
+      science="$transaction/science.mjs"
+    fi
+    "$node" "$science" "$stage" "$prefix" "$cache" "${base%/}" || die 'Science setup failed. Previous installation retained.'
   elif [[ "$version" == *-modelscope.* ]]; then
     "$node" "$stage/app/src/cli/modelscope-science.mjs" "$stage" "$prefix" "$cache"
   elif [ "$version" = 0.1.4 ]; then
