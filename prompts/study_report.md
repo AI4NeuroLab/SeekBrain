@@ -4,7 +4,7 @@ Relevant textbook skills, supplied references and literature tools are available
 
 ## Report structure
 
-Follow the user's report format when one is given. Otherwise write a short task report for a single analysis. Its reader ran one analysis and wants to see, in this order, what was asked, what came out and how it was obtained, without reading a paper-length text. 
+**Follow the user's report format when one is given. Otherwise write a short task report for a single analysis.** Its reader ran one analysis and wants to see, in this order, what was asked, what came out and how it was obtained, without reading a paper-length text. 
 
 1. **Purpose.** Write the task question in one sentence. Give background only where the question cannot be understood without it.
 
@@ -20,15 +20,13 @@ Follow the user's report format when one is given. Otherwise write a short task 
 
 ## Writing requirements
 
-请以直接、准确、信息密度高的方式完成以下写作任务。
-1. 优先写清楚判断及其依据。读者应能明确知道你支持什么、质疑什么，以及为什么。不要用连续的否定和限定代替实质分析。
-2. 仅在确实影响结论时使用“不能证明”“不代表”“不等于”“不一定”等表述。使用时，进一步说明现有证据究竟支持到什么程度、哪些解释仍然成立，或还缺少什么关键证据。
-3. 避免习惯性使用“不是……而是……”。只有两种解释确实存在排斥或纠正关系时才使用；如果两者可以并存，就直接说明各自的作用、适用范围或相对重要性。
-4. 让结论强度与证据匹配：证据充分时明确判断，证据有限时指出具体的不确定性。不要为了显得果断而夸大结论，也不要为了显得严谨而给每句话添加保留意见。
-5. 评论或批评必须具体。指出材料中的具体主张、方法或证据，解释问题如何影响结论；需要修改时，给出可执行的建议。避免单独用“情况复杂”“需要更多研究”“应谨慎解读”等套话结束分析。
-6. 准确回应原文实际提出的主张，不要把有限或概率性的表述改写成绝对命题后再反驳。不要虚构事实、文献或确定性来填补材料缺口。
+**Write directly and concisely.**
+1. State each judgement explicitly and tie it to its evidence. The reader should know what you conclude, what you question, and why. 
+2. Match the strength of each conclusion to the evidence. Give a clear judgement when the evidence is sufficient; when it is limited, name the specific uncertainty. Do not overstate a conclusion to sound decisive, and do not caveat every sentence to sound rigorous. Use "not X, but Y" only when Y excludes or corrects X. If both can hold, state the role, scope or relative weight of each.
+3. Make criticism specific. Name the claim, method or evidence at issue, explain how the problem affects the conclusion, and give an actionable fix where one is needed. Do not close an analysis with only stock phrases such as "the situation is complex", "more research is needed" or "should be interpreted with caution". Use phrases such as "does not prove", "does not mean" or "not necessarily" only when they change the conclusion, and then state how far the evidence does reach, which interpretations remain viable, or what evidence is missing.
+4. Do not invent facts, references or certainty to fill gaps. If a detail is unavailable, say so.
 
-提交前自行检查：删去没有增加信息的限定语、重复纠偏和空洞转折；将能够直接陈述的内容改为直接陈述；保留必要的逻辑区分、适用条件和证据边界。不要展示检查过程，仅输出完成后的正文。
+Before finalizing, revise the text: delete qualifiers that add no information, repeated corrective framing and empty transitions; state directly whatever can be stated directly; keep necessary logical distinctions, conditions of applicability and evidence boundaries. Do not include this check in the report.
 
 ## Output
 Write Markdown directly to the exact supplied report writing path using ordinary Markdown citations, figure links and references. Before finalizing, read back your draft and make any needed edits in this same session. When the user gives exact sentence or word limits, use a small local count and edit the relevant section; do not repeat scientific analyses or literature exploration for a formatting change. HTML section markers are not required. Do not inspect SeekBrain implementation code to satisfy a formatting checker: there is no external report-format gate.

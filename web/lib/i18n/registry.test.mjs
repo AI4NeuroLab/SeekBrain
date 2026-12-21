@@ -6,26 +6,16 @@ const jiti = createJiti(import.meta.url);
 const {
   getLocalePlugin,
   getSupportedLocales,
-  resolveBrowserLocale,
+  resolveInitialLocale,
 } = await jiti.import("./registry.ts");
 
-test("uses the first supported browser language and falls back to English", () => {
-  assert.equal(resolveBrowserLocale(["zh-CN", "en-US"]), "zh-CN");
-  assert.equal(resolveBrowserLocale(["zh", "en-US"]), "zh-CN");
-  assert.equal(resolveBrowserLocale(["zh-Hans", "zh-TW"]), "zh-CN");
-  assert.equal(resolveBrowserLocale(["zh-Hans-HK", "en-US"]), "zh-CN");
-  assert.equal(resolveBrowserLocale(["zh-SG", "en-US"]), "zh-CN");
-  assert.equal(resolveBrowserLocale(["zh-MY", "en-US"]), "zh-CN");
-  assert.equal(resolveBrowserLocale(["zh-TW", "en-US"]), "zh-TW");
-  assert.equal(resolveBrowserLocale(["ZH-tW", "en-US"]), "zh-TW");
-  assert.equal(resolveBrowserLocale(["zh-Hant", "en-US"]), "zh-TW");
-  assert.equal(resolveBrowserLocale(["zh-Hant-HK", "en-US"]), "zh-TW");
-  assert.equal(resolveBrowserLocale(["zh-HK", "en-US"]), "zh-TW");
-  assert.equal(resolveBrowserLocale(["zh-MO", "en-US"]), "zh-TW");
-  assert.equal(resolveBrowserLocale(["en-US", "zh-CN"]), "en");
-  assert.equal(resolveBrowserLocale(["fr-FR", "zh-CN"]), "zh-CN");
-  assert.equal(resolveBrowserLocale(["fr-FR"]), "en");
-  assert.equal(resolveBrowserLocale([]), "en");
+test("starts in English unless a supported locale was explicitly saved", () => {
+  for (const stored of [null, "", "invalid", "zh", "zh-HK"]) {
+    assert.equal(resolveInitialLocale(stored), "en");
+  }
+  for (const locale of getSupportedLocales()) {
+    assert.equal(resolveInitialLocale(locale), locale);
+  }
 });
 
 test("returns only registered locales", () => {

@@ -1,12 +1,11 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { getLocalePlugin, getSupportedLocales, resolveBrowserLocale } from "@/lib/i18n/registry";
+import { defaultLocale, getLocalePlugin, getSupportedLocales, resolveInitialLocale } from "@/lib/i18n/registry";
 import { translateMessage } from "@/lib/i18n/format";
 import type { Locale, LocalePlugin, TranslationParams } from "@/lib/i18n/types";
 
 const LOCALE_STORAGE_KEY = "pi-locale";
-const defaultLocale: Locale = "en";
 
 interface I18nContextValue {
   locale: Locale;
@@ -26,12 +25,11 @@ function getMessages(): Record<string, Record<string, string>> {
 
 function readInitialLocale(): Locale {
   try {
-    const stored = window.localStorage.getItem(LOCALE_STORAGE_KEY);
-    if (stored === "en" || stored === "zh-CN" || stored === "zh-TW") return stored;
+    return resolveInitialLocale(window.localStorage.getItem(LOCALE_STORAGE_KEY));
   } catch {
-    // 隐私模式或存储不可用时继续使用浏览器语言。
+    // Use English when browser storage is unavailable.
+    return defaultLocale;
   }
-  return resolveBrowserLocale(window.navigator.languages.length ? window.navigator.languages : [window.navigator.language]);
 }
 
 /**

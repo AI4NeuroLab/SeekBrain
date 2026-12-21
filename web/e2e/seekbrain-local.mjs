@@ -86,7 +86,8 @@ try {
   const errors = []; page.on("pageerror", error => errors.push(error.message));
   await page.goto(`${base}/?session=${a}`, { waitUntil: "domcontentloaded" });
   await page.getByText("本地模拟回复已完成。", { exact: false }).first().waitFor({ timeout: 60000 });
-  const modes = page.getByRole("group", { name: "研究模式" });
+  assert.equal(await page.locator("html").getAttribute("lang"), "en");
+  const modes = page.getByRole("group", { name: "Research mode" });
   for (const label of ["Ask", "Plan", "Research", "Deep Research"]) {
     const button = modes.getByRole("button", { name: label, exact: true });
     await button.click();
@@ -95,7 +96,7 @@ try {
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Deep Research", exact: true }).waitFor({ timeout: 60000 });
   assert.equal(await page.getByRole("button", { name: "Deep Research", exact: true }).getAttribute("aria-pressed"), "true");
-  const modeBounds = await page.getByRole("group", { name: "研究模式" }).boundingBox();
+  const modeBounds = await page.getByRole("group", { name: "Research mode" }).boundingBox();
   assert.ok(modeBounds && modeBounds.height < 60, "mode controls fit on one compact row");
   assert.deepEqual(errors, []);
   await page.screenshot({ path: join(root, "webui-preview.png"), fullPage: true });
