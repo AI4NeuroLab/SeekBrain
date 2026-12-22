@@ -97,7 +97,7 @@ EOF
     local options=(--connect-timeout 15)
     if [ "$ventura" = 1 ]; then options=(--http1.1 --connect-timeout 60); fi
     local meter=--silent
-    if [ "${3:-}" = progress ] && [ -t 2 ]; then meter=--progress-bar; fi
+    if [ "${3:-}" = progress ] && [ -t 2 ]; then meter=--no-silent; fi
     curl --fail --location "$meter" --show-error --retry 2 "${options[@]}" --max-time 600 "$1" -o "$2" || die "Download failed: $1"
   }
   if [ -z "$version" ]; then
