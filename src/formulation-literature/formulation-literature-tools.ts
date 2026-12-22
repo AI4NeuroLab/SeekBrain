@@ -69,9 +69,9 @@ export function createFormulationLiteratureTools(options: FormulationLiteratureT
   const read: ExistingPiCustomTool = {
     name: "seekbrain_paper_read",
     label: "Read scientific paper",
-    description: "Retrieve the available full content of a paper returned by seekbrain_literature_search.",
+    description: "Retrieve the available full content of a cached paper by its paper ID.",
     promptSnippet: "Read the available full content of a paper by its paper ID.",
-    promptGuidelines: ["Use the seekbrain_paper_read tool to retrieve the available full content of a specific paper returned by seekbrain_literature_search. Cite the paper when you use its content."],
+    promptGuidelines: ["Use seekbrain_paper_read only with a known paper ID from an earlier literature search. Cite the paper when you use its content."],
     parameters: Type.Object({ paper_id: Type.String({ minLength: 1 }) }, { additionalProperties: false }),
     async execute(_toolCallId: string, params: { paper_id: string }) {
       const paperId = String(params.paper_id || "").trim();

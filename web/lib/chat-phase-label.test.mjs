@@ -44,3 +44,9 @@ test("compaction flag off keeps the phase label", () => {
   assert.equal(phaseLabel({ kind: "waiting_model" }, t, false), "chat.waitingModel");
   assert.equal(phaseLabel({ kind: "running_command" }, t, false), "chat.runningCommand");
 });
+
+test("study timeline replaces the generic footer without hiding concurrent ordinary tools", () => {
+  const tools = [{ name: "seekbrain_study_run", progress: "internal" }];
+  assert.equal(phaseLabel({ kind: "running_tools", tools }, t), null);
+  assert.equal(phaseLabel({ kind: "running_tools", tools: [{name: "read"}, ...tools] }, t), 'chat.runningNamedTool:{"name":"read"}');
+});

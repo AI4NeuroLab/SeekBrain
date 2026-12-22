@@ -11,12 +11,14 @@ export function isInteractionMode(value: unknown): value is InteractionMode { re
 export class ModeController {
   mode: InteractionMode = "research";
   webSearchEnabled = true;
+  literatureSearchEnabled = true;
   pending?: InteractionMode;
   project?: string;
   onChange?: () => void;
   private aborter = new AbortController();
   private operations = new Set<Promise<any>>();
   allows(name: string): boolean {
+    if (name === "seekbrain_literature_search" && !this.literatureSearchEnabled) return false;
     if (!this.webSearchEnabled && (WEB_TOOL_NAMES as readonly string[]).includes(name)) return false;
     return !this.pending && (name === "seekbrain_research_decide" ? this.mode === "deep-research" : this.mode === "research" || this.mode === "deep-research" || (this.mode === "ask" ? askTools.has(name) : this.mode === "plan" && planners.has(name)));
   }

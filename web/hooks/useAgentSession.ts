@@ -1,5 +1,6 @@
 "use client";
 
+import { isStudyTool } from "../../src/workflows/unified/activity-view";
 import { useState, useCallback, useRef, useEffect, useLayoutEffect, useMemo, useReducer } from "react";
 import type {
   AgentMessage,
@@ -1731,7 +1732,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         const partialResult = event.partialResult as Partial<ToolResultMessage> | undefined;
         const content = partialResult?.content;
         // Live output for shells; for codemode, the calls its script has made so far.
-        if ((name === "bash" || name === "powershell" || name === CODEMODE_TOOL_NAME) && Array.isArray(content)) {
+        if ((name === "bash" || name === "powershell" || name === CODEMODE_TOOL_NAME || isStudyTool(name)) && Array.isArray(content)) {
           setActiveToolResults((prev) => {
             const next = new Map(prev);
             next.set(id, {

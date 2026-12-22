@@ -2772,3 +2772,28 @@ span.token.table {
   background: var(--bg-hover);
   color: var(--text);
 }
+
+/* Inline study timeline. The surrounding transcript already supplies spacing and a background. */
+.sb-study { font-size: 13px; line-height: 1.55; color: var(--text-muted); padding: 4px 0; min-width: 0; overflow-wrap: anywhere; }
+.sb-study button { cursor: pointer; color: inherit; text-align: left; }
+.sb-study button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sb-stage { padding: 3px 0; }
+.sb-stage-head { display: flex; width: 100%; align-items: center; gap: 8px; font-size: 12px; padding: 3px 0; flex-wrap: wrap; }
+.sb-stage-head strong { font-weight: 600; font-size: 14px; color: var(--text); }
+.sb-stage-head time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.sb-stage-head:hover strong, .sb-stage[data-status=running] .sb-mark, .sb-action[data-status=running] { color: var(--accent); }
+.sb-chevron { display: inline-block; font-size: 17px; width: 10px; text-align: center; line-height: 1; }
+.sb-stage-head[aria-expanded=true] .sb-chevron { transform: rotate(90deg); }
+.sb-mark { width: 13px; color: #26986f; font-size: 13px; text-align: center; }
+.sb-stage[data-status=running] .sb-mark { font-size: 10px; }
+.sb-stage:is([data-status=failed],[data-status=partial],[data-status=interrupted]) :is(.sb-mark,.sb-status), .sb-study [role=alert], .sb-action[data-status=failed] { color: #cd702f; }
+.sb-actions { margin: 4px 0 3px 24px; border-left: 1px solid var(--border); padding-left: 14px; line-height: 1.8; }
+.sb-actions button, .sb-round { font-size: 12px; }
+.sb-action { display: flex; align-items: baseline; gap: 6px; }
+.sb-action span { width: 10px; flex-shrink: 0; font-size: 11px; text-align: center; }
+.sb-files { display: flex; flex-wrap: wrap; gap: 3px 14px; padding: 0 0 1px 39px; font: 12px/1.6 var(--font-mono); }
+.sb-files button { color: var(--accent); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-files button:hover, .sb-actions button:hover { text-decoration: underline; }
+@media (prefers-reduced-motion: no-preference) {
+  .sb-stage[data-status=running] .sb-mark { animation: pulse 1.6s ease-in-out infinite; }
+}

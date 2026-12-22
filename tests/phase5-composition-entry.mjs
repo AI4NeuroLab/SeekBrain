@@ -7,8 +7,8 @@ const compositionEntry = await readFile(new URL("src/extension/seekbrain-extensi
 
 assert.match(packageEntry, /import registerSeekBrain from "\.\/seekbrain-extension\.ts"/);
 assert.match(packageEntry, /registerSeekBrain\(pi, \{/);
-assert.match(packageEntry, /setWidget\("seekbrain-workflow"/);
+assert.doesNotMatch(packageEntry, /setWidget\("seekbrain-workflow"/);
 assert.match(compositionEntry, /registerSeekBrainRuntime/);
 assert.doesNotMatch(compositionEntry, /registerTool|registerCommand|pi\.on|Type\.Object/);
 
-console.log("Phase 5 package entry owns the workflow widget and delegates tool composition");
+console.log("Phase 5 package entry delegates tool composition without a duplicate workflow widget");

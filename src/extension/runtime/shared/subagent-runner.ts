@@ -19,6 +19,7 @@ export interface SubagentRunnerDependencies {
 }
 
 export interface RunSubagentOptions {
+  onActivity?: (event: Json) => void;
   agentKind?: "plan" | "native-code";
   planOutputPaths?: string[];
   runDir: string;
@@ -84,6 +85,7 @@ export function createSubagentRunner(deps: SubagentRunnerDependencies) {
       beforeToolCall: options.beforeToolCall,
       afterToolCall: options.afterToolCall,
       onEvent: event => {
+        try { options.onActivity?.(event); } catch { /* Presentation must not affect tool execution. */ }
         if (!persistSubagentFiles) return;
         // Delta events contain cumulative partial messages; retain only the delta
         // and store full messages once at message_end to avoid quadratic logs.

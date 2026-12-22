@@ -104,8 +104,7 @@ export function createRuntimeServices(deps: RuntimeServiceFactoryDependencies) {
     semantic_scholar: semanticScholarRetriever,
     pubmed: pubMedRetriever,
   });
-  const resolveFormulationLiteratureConfig = async () => {
-    const config = await loadConfigCached(PROJECT_ROOT);
+  const formulationLiteratureConfig = (config: Json) => {
     const legacy = config.agents?.seekbrain_survey?.rag
       || {};
     const resolved = literatureQueryConfig(config, legacy);
@@ -121,7 +120,7 @@ export function createRuntimeServices(deps: RuntimeServiceFactoryDependencies) {
   const fullTextClient = new FormulationFullTextClient();
   const sharedLiteratureTools = createFormulationLiteratureTools({
     cacheDir: deps.literatureCacheDir,
-    resolveConfig: resolveFormulationLiteratureConfig,
+    resolveConfig: async () => formulationLiteratureConfig(await loadConfigCached(PROJECT_ROOT)),
     retrievePapers: async (settings, query, signal) => {
       if (settings.provider === "ailab_rag") return fullTextClient.query({
         baseUrl: settings.baseUrl, query, topK: settings.topK || 4,
@@ -144,7 +143,14 @@ export function createRuntimeServices(deps: RuntimeServiceFactoryDependencies) {
       }));
     },
   });
-  const literatureTools = () => sharedLiteratureTools;
+  // Pi registers its definitions once. Expose search to a model only when the
+  // resolved source can run it. Reading an already cached paper needs no source.
+  const literatureTools = (config?: Json) => {
+    if (!config) return sharedLiteratureTools;
+    const { provider, baseUrl } = formulationLiteratureConfig(config);
+    const available = provider !== "none" && (provider !== "ailab_rag" || Boolean(baseUrl.trim()));
+    return available ? sharedLiteratureTools : sharedLiteratureTools.filter(tool => tool.name !== "seekbrain_literature_search");
+  };
   const sharedWebTools = createWebAccessTools({
     isEnabled: async () => (await loadConfigCached(PROJECT_ROOT)).workflow?.seekbrain?.web_search !== false,
   });
@@ -562,7 +568,7 @@ const researchPlanningWorkflow = new ResearchPlanningWorkflow({
     prompt: input.prompt,
     agentConfig: input.agentConfig,
     tools: input.tools ?? [],
-    customTools: input.tools ? literatureTools() : [],
+    customTools: input.tools ? literatureTools(await loadConfigCached(PROJECT_ROOT)) : [],
     signal: input.signal,
   }),
   writeJson,
@@ -578,7 +584,7 @@ const creativeResearchPlanningWorkflow = new CreativeResearchPlanningWorkflow({
     prompt: input.prompt,
     agentConfig: input.agentConfig,
     tools: input.tools ?? ["read", "bash", "grep", "find", "ls"],
-    customTools: input.finalizeTool === "finalize_creative_ideas_text" ? literatureTools() : [],
+    customTools: input.finalizeTool === "finalize_creative_ideas_text" ? literatureTools(await loadConfigCached(PROJECT_ROOT)) : [],
     signal: input.signal,
   }),
   writeJson,
@@ -672,7 +678,6 @@ const generateScientificReport = async (input: {
 };
 const planWorkflow = new PlanWorkflow({
   lifecycle: runLifecycle,
-  createCustomTools: () => literatureTools(),
   runAgent: async (input) => runSubagent({
     runDir: input.runDir,
     agentName: "seekbrain_formulation_generate",
@@ -681,7 +686,7 @@ const planWorkflow = new PlanWorkflow({
     prompt: input.prompt,
     agentConfig: input.agentConfig,
     tools: ["read", "bash", "grep", "find", "ls"],
-    customTools: input.customTools,
+    customTools: literatureTools(await loadConfigCached(PROJECT_ROOT)),
     signal: input.signal,
     beforeToolCall: input.beforeToolCall,
   }),
@@ -832,13 +837,16 @@ const reviewWorkflow = new ReviewWorkflow({
       const config = await loadConfigCached(PROJECT_ROOT);
       const agentName = stage === "plan" ? "seekbrain_plan" : stage === "formulation" ? "seekbrain_formulation" : stage === "code" ? "seekbrain_code" : stage === "validation" ? "seekbrain_validate" : "seekbrain_report";
       const configuredName = config.agents?.[agentName] ? agentName : stage === "report" ? "seekbrain_interpret" : "seekbrain_plan";
-      const customTools = stage === "plan" || stage === "report" ? [...literatureTools(), ...webTools(config)] : [];
+      const customTools = stage === "plan" || stage === "report" ? [...literatureTools(config), ...webTools(config)] : [];
       if (stage === "plan") customTools.push(...createScopedWriteTools(workDir, run.state.stage_write_paths || []));
       const references = stage === "plan" || stage === "report"
         ? recipeFiles(PACKAGE_ROOT, env, stage, config.workflow?.seekbrain?.plan_recipe_skills === true) : undefined;
       const resourceUsage: Json = { skills_read: [], images_read: [], files_read: [], literature_queries: [] };
       const result = await runSubagent({
         runDir: run.runDir, workDir, agentName: `seekbrain_${stage}_014`,
+        onActivity: stage === "formulation" ? undefined : run.activity?.observe(
+          stage === "code" ? "Analysis" : stage === "validation" ? "Validation" : stage === "plan" ? "Plan" : "Report",
+          run.state.task_id, run.state.stage_write_paths?.[0]),
         ...(stage === "plan" ? { agentKind: "plan", planOutputPaths: run.state.stage_write_paths } : stage === "code" ? { agentKind: "native-code" } : {}),
         finalizeTool: stage === "plan" ? "finalize_scientific_plan" : stage === "formulation" ? "finalize_formulation" : stage === "code" ? "finalize_code_result" : stage === "validation" ? "finalize_validation" : "finalize_study_report",
         finalizeSchema: schema,

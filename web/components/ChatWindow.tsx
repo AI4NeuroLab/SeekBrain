@@ -1,4 +1,6 @@
 "use client";
+import { isStudyTool } from "../../src/workflows/unified/activity-view";
+import { StudyProgress } from "./StudyProgress";
 import { registerAbortHandler } from "@/hooks/useKeyboardShortcuts";
 import Image from "next/image";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -695,6 +697,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
 
   const { isDragOver, handleDragEnter, handleDragOver, handleDragLeave, handleDrop } = useDragDrop(onDrop);
 
+  const phaseText = agentRunning && !hasStreamingContent ? phaseLabel(agentPhase, t, isCompacting) : null;
   const visibleMessages = messages.filter((m) => isMessageGroupAnchor(m) || m.role === "assistant");
   // Stable Map identity: `messages` doesn't change during streaming updates
   // (the streaming message lives in streamingStore), so memoized MessageViews
@@ -1106,6 +1109,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                 const finalAnswerMessage = finalViews.answer;
 
                 const processViews: ReactNode[] = [];
+                const studies: ReactNode[] = [];
                 // processViews also holds the notice lines of steps that show nothing else.
                 let processMessageCount = 0;
                 let processToolCount = 0;
@@ -1123,7 +1127,16 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                     continue;
                   }
                   if (processMessage.role !== "assistant") continue;
-                  const message = processIdx === finalAssistantIdx ? finalViews.process : processMessage;
+                  let message = processIdx === finalAssistantIdx ? finalViews.process : processMessage;
+                  // Keep completed studies directly above the answer, outside the generic process fold.
+                  if (finalAnswerMessage && message.content.some(b => b.type === "toolCall" && isStudyTool(b.toolName))) {
+                    message = { ...message, content: message.content.filter(block => {
+                      if (block.type !== "toolCall" || !isStudyTool(block.toolName)) return true;
+                      studies.push(<StudyProgress key={block.toolCallId} name={block.toolName}
+                        result={toolResultsMap.get(block.toolCallId)} onOpenFile={onOpenFile} />);
+                      return false;
+                    }) };
+                  }
                   // The final message's notices go under its answer when it has one.
                   const withNotices = processIdx !== finalAssistantIdx || !finalAnswerMessage;
                   const blocks = getDisplayableAssistantBlocks(message);
@@ -1167,6 +1180,7 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
                   );
                 }
 
+                rendered.push(...studies);
                 if (finalAnswerMessage) {
                   // Each tool call is stored as its own assistant entry, so the
                   // final answer alone carries no record of what the turn wrote.
@@ -1210,9 +1224,9 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
               <StreamingReply store={streamingStore} onCommit={updatePromptAnchor} toolResults={toolResultsMap} modelNames={modelNames} cwd={messageCwd} onOpenFile={onOpenFile} onOpenSubagent={onOpenSubagent} />
             )}
 
-            {agentRunning && !hasStreamingContent && (agentPhase || isCompacting) && (
+            {agentRunning && !hasStreamingContent && phaseText && (
               <div className="break-words py-2 text-[13px] text-text-muted">
-                <span className="animate-[pulse_1.5s_infinite]">{phaseLabel(agentPhase, t, isCompacting)}</span>
+                <span className="animate-[pulse_1.5s_infinite]">{phaseText}</span>
               </div>
             )}
 

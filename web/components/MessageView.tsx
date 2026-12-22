@@ -1,5 +1,7 @@
 "use client";
 
+import { isStudyTool } from "../../src/workflows/unified/activity-view";
+import { StudyProgress } from "./StudyProgress";
 import { memo, useState, useRef, useEffect, useMemo, type CSSProperties } from "react";
 import ReactMarkdown from "react-markdown";
 import { MarkdownBody } from "./MarkdownBody";
@@ -1002,6 +1004,7 @@ function BlockView({ block, searchTarget, toolResults, isStreaming, streamingDur
   if (block.type === "toolCall") {
     const tc = block as ToolCallContent;
     const result = toolResults?.get(tc.toolCallId);
+    if (isStudyTool(tc.toolName)) return <StudyProgress name={tc.toolName} result={result} onOpenFile={onOpenFile} />;
     const duration = toolCallDurations?.get(tc.toolCallId);
     return <ToolCallBlock block={tc} result={result} duration={duration} onOpenSubagent={onOpenSubagent} />;
   }

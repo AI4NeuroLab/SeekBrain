@@ -25,6 +25,7 @@ export interface WorkflowArtifact {
 }
 
 export interface WorkflowRunContext {
+  activity?: import("../unified/study-activity.ts").StudyActivity;
   runId: string;
   runDir: string;
   statePath: string;

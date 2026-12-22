@@ -467,13 +467,15 @@ export async function registerSeekBrainRuntime(pi: ExtensionAPI, options: SeekBr
   const datasetTools = collectedToolDefinitions.filter(tool => tool.name === "seekbrain_data_resolve");
   const system = [...createStudyStatusTools({ workflow: studyWorkflow, getProjectPath: () => getModeController(pi).project, content }), ...datasetTools];
   const controller = getModeController(pi);
-  const refreshWebAccess = async () => {
+  controller.literatureSearchEnabled = false;
+  const refreshSearchTools = async () => {
     const config = await loadConfigCached(PROJECT_ROOT);
+    controller.literatureSearchEnabled = literatureTools(config).some(tool => tool.name === "seekbrain_literature_search");
     controller.webSearchEnabled = config.workflow?.seekbrain?.web_search !== false;
     pi.setActiveTools(pi.getAllTools().map(tool => tool.name).filter(name => controller.allows(name)));
   };
-  pi.on("session_start", refreshWebAccess);
-  pi.on("before_agent_start", refreshWebAccess);
+  pi.on("session_start", refreshSearchTools);
+  pi.on("before_agent_start", refreshSearchTools);
   const definitions = [...system, ...unified, ...literatureTools(), ...webTools()];
   registerTools(pi, definitions.map(tool => ({ ...tool,
     execute: (id: string, params: any, signal: AbortSignal | undefined, update: any, ctx: any) => controller.run(tool.name, signal, combined => Promise.resolve(tool.execute(id, params, combined, update, ctx)) as Promise<any>),

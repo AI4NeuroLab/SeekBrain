@@ -1021,3 +1021,44 @@ test("one column names a deleted file's section by its old path", () => {
   assert.ok(html.includes(">a/gone.ts<"));
   assert.ok(!html.includes("/dev/null"));
 });
+
+test("study progress hides IDs and raw output, keeps finished stages collapsed and the active stage open", () => {
+  const id = "workflow-call";
+  const message = { role: "assistant", model: "test", provider: "test", content: [
+    { type: "toolCall", toolCallId: id, toolName: "seekbrain_study_run", input: { run_id: "hidden-id" } },
+  ] };
+  const study = { root: "/private/project", round: 2, stages: [
+    { phase: "Plan", status: "complete", count: 1, start: 0, end: 61000, files: ["plan.md"],
+      actions: [{ kind: "read", target: "data.csv", status: "complete" }] },
+    { phase: "Analysis", status: "running", count: 2, start: Date.now(), files: [],
+      actions: [{ kind: "read", target: "plan.md", status: "complete" }, { kind: "write", target: "plot.py", status: "running" }] },
+  ] };
+  const result = { role: "toolResult", toolCallId: id, content: [{ type: "text", text: "RAW OUTPUT" }], details: { study } };
+  const html = renderMessage(message, { toolResults: new Map([[id, result]]), onOpenFile: () => {} });
+  assert.match(html, /Round 2/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /aria-expanded="true"/);
+  assert.match(html, /1m 01s/);
+  assert.match(html, /Writing plot.py/);
+  assert.match(html, /title="plan.md"/);
+  assert.doesNotMatch(html, /seekbrain_study_run|hidden-id|RAW OUTPUT|private\/project|data.csv/);
+});
+
+test("research start keeps the native tool preview and expandable inputs and output", t => {
+  const id = "start-study-native";
+  const name = "seekbrain_research_start";
+  t.after(() => setToolCallExpanded(id, false));
+  const message = { role: "assistant", model: "test", provider: "test", content: [
+    { type: "toolCall", toolCallId: id, toolName: name, input: { project_dir: "sample-project" } },
+  ] };
+  const result = { role: "toolResult", toolCallId: id, toolName: name,
+    content: [{ type: "text", text: "Workspace created successfully" }], details: { ok: true } };
+  const render = () => renderMessage(message, { toolResults: new Map([[id, result]]) });
+  const collapsed = render();
+  assert.match(collapsed, /seekbrain_research_start/);
+  assert.doesNotMatch(collapsed, /sb-study|Study workspace|Workspace created successfully/);
+  setToolCallExpanded(id, true);
+  const expanded = render();
+  assert.match(expanded, /sample-project/);
+  assert.match(expanded, /Workspace created successfully/);
+});

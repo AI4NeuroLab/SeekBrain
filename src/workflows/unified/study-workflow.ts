@@ -309,9 +309,13 @@ export class StudyWorkflow {
           const saved = await readJson(this.taskPath(run, task.id));
           const actual = await availableOutputs(root, saved.result?.usable_outputs || []);
           if (actual.warnings.length || (validationEnabled && saved.validation?.decision === "skipped")) { task.status = "pending"; saved.verify_only = !(this.dependencies.directPlanCode && actual.warnings.length); saved.repair = actual.warnings.join("\n"); await atomicWriteJson(this.taskPath(run, task.id), saved); }
-          else await this.copyTaskSummary(run, task, !deep && graph.tasks.length === 1 ? root : join(root, "tasks", task.id));
+          else {
+            run.activity?.files("Analysis", actual.outputs.filter(o => o.kind === "figure" || o.kind === "markdown").map(o => o.path));
+            await this.copyTaskSummary(run, task, !deep && graph.tasks.length === 1 ? root : join(root, "tasks", task.id));
+          }
         }
       }
+      if (activeTasks.length && activeTasks.every(finished)) run.activity?.reuseAnalysis();
       graph.status = "running";
       const active = new Map<string, Promise<void>>(), byId = new Map(graph.tasks.map(t => [t.id, t]));
       let queue: Promise<unknown> = Promise.resolve();
@@ -403,7 +407,7 @@ export class StudyWorkflow {
     let old: Json = {}; try { old = await readJson(statePath); } catch { /* first attempt */ }
     if (old.instruction && old.instruction !== task.instruction) { old.result = undefined; old.validation = undefined; old.repair = undefined; old.verify_only = false; }
     const state: Json = { ...old, error: undefined, run_id: old.run_id || randomUUID(), task_id: task.id, output_dir: relative(root, workDir), instruction: task.instruction };
-    const run: WorkflowRunContext = { runId: state.run_id, runDir, statePath, state: { ...state, project_dir: root } };
+    const run: WorkflowRunContext = { activity: parent.activity, runId: state.run_id, runDir, statePath, state: { ...state, project_dir: root } };
     const persist = () => atomicWriteJson(statePath, state);
     const progress = async (stage: string) => { await this.event(parent, stage, { task_id: task.id, output_dir: state.output_dir }); try { onProgress?.({ task_id: task.id, task_status: task.status, stage, project_dir: root, output_dir: workDir }); } catch { /* display only */ } };
     try {
@@ -412,12 +416,14 @@ export class StudyWorkflow {
       const maxAttempts = this.dependencies.maxCodeAttempts || 3;
       for (let attempt = 0; attempt < maxAttempts; attempt++) {
         signal?.throwIfAborted(); task.attempts = (task.attempts || 0) + 1;
+        if (state.verify_only && graph.tasks.length === 1) parent.activity?.reuseAnalysis();
         await progress(state.verify_only ? (validationEnabled ? "validation_resumed" : "code_reused") : "code_started");
         const before = await inventory(workDir, root);
         const payload = state.verify_only ? { summary: state.execution?.summary || "Reusing completed computation" } : await this.dependencies.runAgent({ stage: "code", run, workDir, schema: CodeResultSchema, signal,
           prompt: `${instruction}\n\nExisting outputs: ${JSON.stringify(state.result?.outputs || [])}\nRepair feedback: ${state.repair || ""}\nInspect existing results before computing; reuse complete results and repair only affected code/rendering. Return actual output paths; no fixed filenames, separate conclusion or mandatory statistics JSON.` });
         const recorded = await recordOutputs(root, workDir, before, payload, state.result?.outputs || []);
         state.execution = { status: agentEnded(payload) ? "completed" : "incomplete", summary: payload.summary || "", error: payload.__agent?.error, warnings: [...(payload.warnings || []), ...(payload.__agent?.warnings || []), ...recorded.warnings], finalize_recovered: payload.__agent?.normal_end && !payload.__agent?.ok };
+        parent.activity?.files("Analysis", recorded.outputs.filter(o => o.kind === "figure" || o.kind === "markdown").map(o => o.path));
         state.result = { outputs: recorded.outputs, usable_outputs: [], decisions: payload.decisions || state.result?.decisions || {} };
         await persist();
         if (!agentEnded(payload)) {
@@ -550,6 +556,7 @@ export class StudyWorkflow {
       const mode = bundle.evidence.length ? result.mode || "scientific_report" : "progress_report";
       let pdf: Json = { ok: true, skipped: true };
       if (formats.includes("pdf") && !deep) {
+        run.activity?.exporting("Report");
         await mkdir(dirname(pdfPath), { recursive: true });
         try { pdf = await exportReportPdf({ markdownPath: path, pdfPath, style: "brief_communication", command: pdfPolicy.command, timeoutSeconds: pdfPolicy.timeoutSeconds, signal }); }
         catch (error) { pdf = { ok: false, error: String(error) }; }
@@ -686,6 +693,7 @@ export class StudyWorkflow {
           report.pdf_target ||= report.path.replace(/\.md$/i, ".pdf");
           const source = resolve(this.root(run), report.path), destination = resolve(this.root(run), report.pdf_target);
           await mkdir(dirname(destination), { recursive: true });
+          run.activity?.exporting("Decision");
           let exported: Json;
           try { exported = await exportReportPdf({ markdownPath: source, pdfPath: destination, style: "brief_communication", command: pdfPolicy.command, timeoutSeconds: pdfPolicy.timeoutSeconds, signal }); }
           catch (error) { exported = { ok: false, error: String(error) }; }

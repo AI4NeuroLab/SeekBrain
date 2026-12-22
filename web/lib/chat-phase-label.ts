@@ -1,3 +1,4 @@
+import { isStudyTool } from "../../src/workflows/unified/activity-view";
 import type { AgentPhase } from "@/hooks/useAgentSession";
 
 /** The i18n translate function shape this module needs. */
@@ -13,11 +14,13 @@ export type Translate = (key: string, params?: Record<string, string | number>) 
 export function phaseLabel(phase: AgentPhase, t: Translate, isCompacting?: boolean): string | null {
   if (isCompacting) return t("chat.compacting");
   if (phase?.kind === "running_tools") {
-    const latest = phase.tools[phase.tools.length - 1];
+    const other = phase.tools.filter(tool => !isStudyTool(tool.name));
+    if (phase.tools.length && !other.length) return null;
+    const latest = other[other.length - 1];
     if (latest?.progress) {
       return `${t("chat.runningNamedTool", { name: latest.name })} ${latest.progress}`;
     }
-    const names = phase.tools.map((tool) => tool.name);
+    const names = other.map((tool) => tool.name);
     if (names.length === 0) return t("chat.runningTool");
     if (names.length === 1) return t("chat.runningNamedTool", { name: names[0] });
     if (names.length <= 3) return t("chat.runningTools", { names: names.join(", ") });

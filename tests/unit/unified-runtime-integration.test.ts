@@ -57,8 +57,8 @@ describe("unified runtime integration", () => {
             return { ok: true, result: { report_path: "report.md", mode: "progress_report" } };
           }
           expect(input.finalizeTool).toBe("finalize_scientific_plan");
-          expect(input.skillPaths).toEqual([join(process.cwd(), "skills", "plan")]);
-          const skillPath = join(input.skillPaths[0], "plan-genetic-molecular", "SKILL.md");
+          expect(input.skillPaths).toContain(join(process.cwd(), "skills", "plan", "plan-genetic-molecular", "SKILL.md"));
+          const skillPath = join(process.cwd(), "skills", "plan", "plan-genetic-molecular", "SKILL.md");
           await input.beforeToolCall({ toolName: "read", args: { path: skillPath } });
           const skill = await createReadTool(input.workDir).execute("plan-skill", { path: skillPath });
           expect(JSON.stringify(skill.content)).toContain("Single-cell RNA sequencing");
@@ -89,6 +89,9 @@ describe("unified runtime integration", () => {
           return { ok: true, result: { plan_paths: [path] } };
         },
       });
+      for (const config of [{}, { literature: { paper_source: "none" } }, { literature: { paper_source: "ailab_rag", providers: {} } }]) {
+        expect(services.literatureTools(config).map(t => t.name)).toEqual(["seekbrain_paper_read"]);
+      }
       const [search] = services.literatureTools();
       const searchResult: any = await search.execute("main-search", { query: "neural development" });
       const found = JSON.parse(searchResult.content[0].text);
@@ -129,7 +132,7 @@ describe("unified runtime integration", () => {
         pi: { appendEntry: async () => {} } as any,
         session: { setActiveRunDir: (path: string) => { activeRunDir = path; } } as any,
         packageRoot: process.cwd(), projectRoot: cwd, runLifecycle: lifecycle, literatureCacheDir: join(cwd, "cache"),
-        loadConfig: async () => ({ agents: { seekbrain_plan: {}, seekbrain_formulation: {}, seekbrain_report: {} }, paths: {}, literature: { providers: {} } }),
+        loadConfig: async () => ({ agents: { seekbrain_plan: {}, seekbrain_formulation: {}, seekbrain_report: {} }, paths: {}, workflow: { seekbrain: { validation: { enabled: true } } }, literature: { providers: {} } }),
         workflowConfig: () => ({ image_refine: false }), pickAgentConfig: () => ({ vision: true, timeout_seconds: 300 }),
         literatureAgentConfig: () => ({ vision: true, rag: { paper_source: "none" } }),
         humanGateEnabled: () => true, // v014 must bypass the old Plan approval gate
@@ -140,6 +143,10 @@ describe("unified runtime integration", () => {
           const response = await (async () => {
           calls.push(input.finalizeTool);
           const names = (input.customTools || []).map((tool: any) => tool.name);
+          expect(names).not.toContain("seekbrain_literature_search");
+          if (["finalize_scientific_plan", "finalize_study_report"].includes(input.finalizeTool)) {
+            expect(names).toContain("seekbrain_paper_read");
+          }
           for (const name of ["web_search", "fetch_content", "get_search_content"]) {
             if (["finalize_scientific_plan", "finalize_study_report"].includes(input.finalizeTool)) expect(names).toContain(name);
             else expect(names).not.toContain(name);
@@ -147,7 +154,6 @@ describe("unified runtime integration", () => {
           if (["finalize_code_result", "finalize_validation"].includes(input.finalizeTool)) expect(input.agentConfig.timeout_seconds).toBe(0);
           else expect(input.agentConfig.timeout_seconds).toBe(300);
           if (input.finalizeTool === "finalize_scientific_plan") {
-            expect(input.customTools.map((t: any) => t.name)).toContain("seekbrain_literature_search");
             expect(input.tools).toEqual(expect.arrayContaining(["read", "bash"]));
             expect(input.customTools.map((t: any) => t.name)).toEqual(expect.arrayContaining(["write", "edit"]));
             await input.beforeToolCall({ toolName: "bash", args: { command: "pwd" } });
@@ -182,10 +188,10 @@ describe("unified runtime integration", () => {
             return { ok: true, result: { decision: "accepted" } };
           }
           if (input.finalizeTool === "finalize_study_report") {
-            expect(input.prompt).toContain("no headings");
-            expect(input.skillPaths).toEqual([join(process.cwd(), "skills", "report")]);
+            expect(input.prompt).toContain("Report structure");
+            expect(input.skillPaths).toContain(join(process.cwd(), "skills", "report", "report-purves-neuroscience", "SKILL.md"));
             const reader = createReadTool(input.workDir);
-            const skillPath = join(input.skillPaths[0], "report-purves-neuroscience", "SKILL.md");
+            const skillPath = join(process.cwd(), "skills", "report", "report-purves-neuroscience", "SKILL.md");
             const skill = await reader.execute("skill", { path: skillPath });
             expect(JSON.stringify(skill.content)).toContain("Interpretation focus");
             await input.afterToolCall({ toolName: "read", args: { path: skillPath }, content: skill.content, isError: false });
@@ -204,12 +210,14 @@ describe("unified runtime integration", () => {
           return response;
         },
       });
+      // Exercise the multi-task graph, including independent validation, explicitly.
+      services.studyWorkflow.dependencies.directPlanCode = false;
       const tools = createUnifiedStudyTools({ workflow: services.studyWorkflow, setActiveRunDir: path => { activeRunDir = path; }, content: x => x });
       const ctx = { cwd, sessionManager: { getBranch: () => [{ type: "message", id: "study-request", message: { role: "user", content: "Analyze donor measurements. Relevant material: ./References. Report with no headings." } }] } };
       const invoke = (name: string, params: any): Promise<any> => tools.find(t => t.name === name)!.execute(name, params, undefined, undefined, ctx as any) as any;
       const start = await invoke("seekbrain_research_start", { project_dir: "study", dataset_paths: ["./observations.csv"], reference_paths: ["./References"] });
       await invoke("seekbrain_plan_generate", { run_id: start.run_id });
-      await invoke("seekbrain_formulation_generate", { run_id: start.run_id });
+      await services.studyWorkflow.formulate(await services.studyWorkflow.resolve(cwd, { runId: start.run_id }));
       const execution = await invoke("seekbrain_execution_run", { run_id: start.run_id });
       expect(execution.graph.tasks[0].reason).toBeUndefined();
       expect(execution.graph.tasks.map((t: any) => ({ id: t.id, status: t.status }))).toEqual([{ id: "prepare", status: "complete" }, { id: "analyze", status: "complete" }]);

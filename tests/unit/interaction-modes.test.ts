@@ -20,6 +20,19 @@ function harness() {
   return { controller, commands, entries, sent, pi, ctx, emit };
 }
 describe("interaction modes", () => {
+  it("keeps unavailable literature search out of every mode without disabling web access or cached papers", () => {
+    const controller = new ModeController();
+    controller.literatureSearchEnabled = false;
+    for (const mode of ["ask", "plan", "research", "deep-research"] as const) {
+      controller.mode = mode;
+      expect(controller.allows("seekbrain_literature_search")).toBe(false);
+      expect(controller.allows("seekbrain_paper_read")).toBe(true);
+      expect(controller.allows("web_search")).toBe(true);
+    }
+    controller.literatureSearchEnabled = true;
+    expect(controller.allows("seekbrain_literature_search")).toBe(true);
+  });
+
   it("keeps web tools disabled across modes while retaining the paired literature tools", () => {
     const controller = new ModeController();
     controller.webSearchEnabled = false;
