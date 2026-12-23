@@ -61,7 +61,7 @@ Run `seekbrain` for the CLI or `seekbrain web` to open the browser interface.
   <img src="./start.png" alt="SeekBrain interactive research session" width="100%" />
 </p>
 
-Run `seekbrain -h` to see all available commands and options.
+Try one of the [six example projects](examples/README.md) or run `seekbrain -h` to see all available commands and options.
 
 ### Change configuration
 
@@ -119,21 +119,32 @@ recipe:
 /seekbrain-save-recipe
 ```
 
-<details>
-<summary><b>Example 1: Hierarchical zebrafish SC modules</b></summary>
+#### Try a sample analysis
 
-Enter the following prompt after launching `seekbrain`:
+The [six example projects](examples/README.md) cover zebrafish, macaque, and
+*C. elegans* data. Examples **01–03** include their inputs. For **04–06**,
+the [data sources](examples/README.md#data-sources-and-citations) and each
+project's `dataset_meta.json` describe what to download.
+
+To try [Example 01](examples/01_Structural_Connectivity_Analysis/), clone or
+download this repository and open `examples/01_Structural_Connectivity_Analysis/`
+in SeekBrain. If you already have the repository, use the latest `main` branch.
+
+On Linux and macOS, you can also use the copy under
+`~/.local/share/seekbrain/install/current/app/examples/` if your installation
+contains the six numbered folders. For older bundles, use the repository copy.
+
+Send this message in the example folder.
 
 ```text
-Identify structural connectivity (SC) network modules using hierarchical
-consensus analysis. Build a co-assignment probability matrix from iterative
-Louvain modularity optimization, then apply Ward-linkage hierarchical clustering
-and show the four-module partition with thick boxes. Plot the dendrogram to the
-left of the matrix. Use SC_matrix_directed_terminals_expanded.npy and exclude the
-regions listed in excluded_regions.npy.
-
-Dataset: "~/.local/share/seekbrain/install/current/app/examples/zebrafish-sc-network-modules"
+Process query.md
 ```
+
+SeekBrain groups 65 brain regions into four modules based on their structural
+connections. Open `report.md` to inspect the co-assignment matrix and dendrogram.
+
+<details>
+<summary><b>Example 01 · Zebrafish structural connectivity</b></summary>
 
 <table>
   <tr>
@@ -153,37 +164,6 @@ The processed source dataset is available under [CC BY
 [doi:10.5683/SP3/IIVGOB](https://doi.org/10.5683/SP3/IIVGOB), with original
 analysis code at
 [pdesrosiers/Legare-zebrafish-brain-networks](https://github.com/pdesrosiers/Legare-zebrafish-brain-networks).
-
-</details>
-
-<details>
-<summary><b>Example 2: SC network overlay on the zebrafish brain atlas</b></summary>
-
-Enter the following prompt after launching `seekbrain`:
-
-```text
-Visualize the structural connectivity (SC) network on the zebrafish brain atlas.
-Use SC_matrix_undirected_terminals_expanded.npy to build a bilateral SC matrix,
-remove the regions listed in excluded_regions.npy from both hemispheres, and load
-the left- and right-brain regional centroids from the atlas folder. Align the
-centroids with the top and side brain projections, then overlay the network with
-edges colored by SC weight.
-
-Dataset: "~/.local/share/seekbrain/install/current/app/examples/zebrafish-sc-network-modules"
-```
-
-<table>
-  <tr>
-    <td align="center" width="36%">
-      <img src="assets/readme/zebrafish-sc-atlas-original.png" alt="Original Figure 2B zebrafish structural-connectivity atlas overlay" width="100%"><br>
-      <em>Original Figure 2B from Légaré et al. (2025).</em>
-    </td>
-    <td align="center" width="64%">
-      <img src="assets/readme/zebrafish-sc-atlas-seekbrain.png" alt="SeekBrain reproduction of the zebrafish structural-connectivity atlas overlay" width="100%"><br>
-      <em>SeekBrain reproduction.</em>
-    </td>
-  </tr>
-</table>
 
 </details>
 
@@ -312,7 +292,7 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licenses and notices.
 
 ## 📜 License
 
-SeekBrain is released under the [MIT License](LICENSE).
+SeekBrain is released under the [MIT License](LICENSE). The example datasets retain their [original licenses](examples/README.md#data-licenses-and-attribution).
 
 ## 📝 Citation
 

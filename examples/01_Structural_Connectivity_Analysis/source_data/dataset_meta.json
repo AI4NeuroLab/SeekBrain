@@ -1,0 +1,30 @@
+{
+  "paper": {
+    "title": "Structural and genetic determinants of zebrafish functional brain networks",
+    "authors": "Légaré et al.",
+    "journal": "Science Advances",
+    "year": 2025,
+    "doi": "10.1126/sciadv.adv7576",
+    "url": "https://doi.org/10.1126/sciadv.adv7576",
+    "figure": "Figure 3, panel A"
+  },
+  "dataset": {
+    "species": "Danio rerio (larval zebrafish)",
+    "repository": "Borealis",
+    "repository_url": "https://doi.org/10.5683/SP3/IIVGOB",
+    "code_url": "https://github.com/pdesrosiers/Legare-zebrafish-brain-networks",
+    "license": "CC BY 4.0",
+    "description": "Whole-brain two-photon calcium imaging of 22 larval zebrafish (light/dark visual stimulation, tail tracking) registered to the Mapzebrain atlas (70 brain regions), together with region-level structural connectivity derived from single-neuron tracing."
+  },
+  "data_dir": "<DATA_DIR> is the directory containing this file; all paths below are relative to it.",
+  "files": {
+    "Files/SC_matrix_directed_terminals_expanded.npy": {
+      "format": "npy float [70, 70]",
+      "description": "Directed region-to-region structural connectivity matrix (from axon terminals of traced single neurons, expanded version). Row/column order follows the 70 Mapzebrain regions (0-based index; e.g., 10 = retina, 34 = pituitary, 44 = caudal hypothalamus, 49 = glossopharyngeal ganglion, 69 = lateral reticular nucleus)."
+    },
+    "excluded_regions.npy": {
+      "format": "npy int [1]",
+      "description": "Upstream region-exclusion file containing only region index 49. It is NOT the full exclusion list for this task; exclude all five regions listed in query.md."
+    }
+  }
+}

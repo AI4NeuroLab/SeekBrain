@@ -1,0 +1,65 @@
+{
+  "paper": {
+    "title": "Plastic landmark anchoring in zebrafish compass neurons",
+    "authors": "Tanaka and Portugues",
+    "journal": "Nature",
+    "year": 2026,
+    "doi": "10.1038/s41586-025-09888-x",
+    "url": "https://doi.org/10.1038/s41586-025-09888-x",
+    "figure": "Figure 4, panel G"
+  },
+  "dataset": {
+    "species": "Danio rerio (larval zebrafish, gad1b:GCaMP6s)",
+    "repository": "Zenodo",
+    "repository_url": "https://doi.org/10.5281/zenodo.17233579",
+    "license": "CC BY 4.0",
+    "description": "Two-photon calcium imaging of rhombomere 1 (head-direction cell population) in a 9 dpf larva navigating a closed-loop virtual environment with a 180-degree-symmetric 'double-suns' panoramic scene. Session main03/treatment/20240530_f4_v10b_9dpf."
+  },
+  "data_dir": "<DATA_DIR> is the directory containing this file; all paths below are relative to it.",
+  "files": {
+    "main03/treatment/20240530_f4_v10b_9dpf/data_from_suite2p_allrois.h5": {
+      "format": "HDF5",
+      "keys": {
+        "traces": "[n_roi, n_timepoints] float32, Suite2p dF/F",
+        "coords": "[n_roi, 3] ROI centroids (pixels)",
+        "areas": "[n_roi] ROI area (pixels)",
+        "rois_stack": "[1, 600, 491] ROI label map",
+        "anatomy_stack": "[1, 600, 491] mean image"
+      }
+    },
+    "main03/treatment/20240530_f4_v10b_9dpf/time.h5": {
+      "format": "HDF5",
+      "keys": {
+        "t": "[n_timepoints] frame time stamps (s), aligned with traces"
+      }
+    },
+    "main03/treatment/20240530_f4_v10b_9dpf/mask_rhombomere1240531103711.json": {
+      "format": "JSON",
+      "description": "Rectangular bounding box (x0, y0, x1, y1 in pixel coordinates) delineating the rhombomere 1 anatomical region used to filter ROIs."
+    },
+    "main03/treatment/20240530_f4_v10b_9dpf/scandata.json": {
+      "format": "JSON",
+      "description": "Two-photon microscope acquisition metadata (frame dimensions, volume and fetch rates, laser settings, and scan timing)."
+    },
+    "main03/treatment/20240530_f4_v10b_9dpf/behavior/152608_stimulus_log.hdf5": {
+      "format": "Pandas HDF5. Use pandas.read_hdf with PyTables, or import hdf5plugin before reading the compressed arrays with h5py.",
+      "columns": [
+        "doublesuns_theta (scene orientation, rad, unwrapped)",
+        "doublesuns_x",
+        "doublesuns_y",
+        "doublesuns_flow_vel",
+        "doublesuns_fish_vel",
+        "doublesuns_fish_theta",
+        "doublesuns_fish_swimming",
+        "doublesuns_turn_pending",
+        "doublesuns_start_theta_update",
+        "doublesuns_goal_theta",
+        "t (s, same clock as time.h5)"
+      ]
+    },
+    "main03/treatment/20240530_f4_v10b_9dpf/behavior/152608_metadata.json": {
+      "format": "JSON",
+      "description": "Session metadata; meta['stimulus']['log'] is a list of stimulus epochs, each with 'name', 't_start', and 't_stop'. Epochs named 'doublesuns', sorted by t_start, define the pre-learning, learning, and post-training epochs."
+    }
+  }
+}

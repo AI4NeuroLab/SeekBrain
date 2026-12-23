@@ -1,0 +1,56 @@
+{
+  "paper": {
+    "title": "Structural and genetic determinants of zebrafish functional brain networks",
+    "authors": "Légaré et al.",
+    "journal": "Science Advances",
+    "year": 2025,
+    "doi": "10.1126/sciadv.adv7576",
+    "url": "https://doi.org/10.1126/sciadv.adv7576",
+    "figure": "Figure 5, panel F"
+  },
+  "dataset": {
+    "species": "Danio rerio (larval zebrafish)",
+    "repository": "Borealis",
+    "repository_url": "https://doi.org/10.5683/SP3/IIVGOB",
+    "code_url": "https://github.com/pdesrosiers/Legare-zebrafish-brain-networks",
+    "license": "CC BY 4.0",
+    "description": "Whole-brain two-photon calcium imaging of 22 larval zebrafish (light/dark visual stimulation, tail tracking) registered to the Mapzebrain atlas (70 brain regions), together with region-level structural connectivity derived from single-neuron tracing."
+  },
+  "data_dir": "<DATA_DIR> is the directory containing this file; all paths below are relative to it.",
+  "files": {
+    "Subjects/fish<N>/data.hdf5": {
+      "format": "HDF5",
+      "keys_used": {
+        "centroids_atlas": "[n_neurons, 3] int, neuron x, y, z in atlas voxel coordinates",
+        "region_labels": "[n_neurons, 70] bool, membership of each neuron in the 70 atlas regions (column 10 = retina; neurons in no region lie outside the brain)"
+      },
+      "notes": "Also contains timeseries, average_frames, labels, centroids, coordinates, planes, and timesteps (not needed when precomputed response masks are present)."
+    },
+    "Subjects/fish<N>/correlated_motor.npy": {
+      "format": "npy bool [n_neurons]",
+      "description": "Neurons significantly correlated with motor (swim) activity."
+    },
+    "Subjects/fish<N>/anticorrelated_motor.npy": {
+      "format": "npy bool [n_neurons]",
+      "description": "Neurons significantly anti-correlated with motor activity."
+    },
+    "Subjects/fish<N>/correlated_dark.npy": {
+      "format": "npy bool [n_neurons]",
+      "description": "Neurons responsive to dark stimuli."
+    },
+    "Subjects/fish<N>/correlated_light.npy": {
+      "format": "npy bool [n_neurons]",
+      "description": "Neurons responsive to light stimuli."
+    },
+    "Atlas/": {
+      "format": "folder (Mapzebrain atlas resources)",
+      "description": "acronyms.txt / names.txt (70 region acronyms and names, in matrix order), regions.npz (3D voxel masks of regions), centroids.pkl (region centers), volumes.npy (region volumes), XY_H2BGCaMP6s.tif / XZ_H2BGCaMP6s.tif (XY and XZ projections of the reference brain, usable as plot backgrounds), and README.txt."
+    }
+  },
+  "notes": [
+    "22 fish folders (fish1 ... fish22); the boolean masks index the same neurons (rows) as data.hdf5.",
+    "fish5, fish17, and fish20 have no motor recordings and therefore no correlated_motor.npy or anticorrelated_motor.npy.",
+    "The deposited atlas directory is capitalized as 'Atlas/' (whereas query.md refers prose-style to 'the atlas folder'); preserve 'Atlas/' when unpacking under source_data/.",
+    "The x axis of the data is mirrored (horizontal reflection in the microscopy data); flip horizontally when interpreting left vs. right."
+  ]
+}

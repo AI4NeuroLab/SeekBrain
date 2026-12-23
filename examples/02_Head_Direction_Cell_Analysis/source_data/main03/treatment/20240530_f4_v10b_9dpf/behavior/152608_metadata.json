@@ -1,0 +1,912 @@
+{
+  "camera_params": {
+    "exposure": 4.6,
+    "framerate": 150.0,
+    "gain": 1.0,
+    "paused": false,
+    "replay": false,
+    "replay_fps": 15,
+    "replay_limits": [
+      0,
+      600
+    ],
+    "ring_buffer_length": 5
+  },
+  "general": {
+    "animal": {
+      "age": 9,
+      "comments": "",
+      "dish_diameter": "",
+      "embedded": false,
+      "genotype": "gad1b:GCaMP6s",
+      "id": 4,
+      "screened": "not",
+      "species": "Danio rerio",
+      "treatment": ""
+    },
+    "basic": {
+      "fish_orientation": "",
+      "imaging_area": "",
+      "session_id": 2,
+      "setup_name": ""
+    },
+    "db_index": -1,
+    "fish_id": "240530_f4",
+    "program_version": {
+      "arguments": {
+        "__class__": 0,
+        "app": 0,
+        "arduino_config": 0,
+        "args": [],
+        "camera": {
+          "roi": [
+            160,
+            210,
+            200,
+            200
+          ],
+          "rotation": 0,
+          "type": "avt"
+        },
+        "database": 0,
+        "dir_assets": "",
+        "display": {
+          "full_screen": true,
+          "gl": false
+        },
+        "instance_number": -1,
+        "log_format": "hdf5",
+        "loop_protocol": false,
+        "metadata_animal": 0,
+        "metadata_general": 0,
+        "offline": false,
+        "protocol": 0,
+        "recording": 0,
+        "scope_triggering": 0,
+        "second_output_queue": 0,
+        "self": 0,
+        "tracking": {
+          "estimator": 0,
+          "method": "tail"
+        },
+        "trigger_duration_queue": 0
+      },
+      "dependencies": [
+        "numpy:1.24.3",
+        "flammkuchen:1.0.2",
+        "logging:0.5.1.2",
+        "git:3.1.31",
+        "imageio:2.28.1",
+        "av:10.0.0"
+      ],
+      "git_hash": "09085bf1b2fc0b488939c88051626bae86c626f1",
+      "version": "0.8.34"
+    },
+    "session_id": "152608",
+    "t_protocol_end": "2024-05-30T15:58:00.713377",
+    "t_protocol_start": "2024-05-30T15:26:32.707301"
+  },
+  "gui": {
+    "geometry": "01d9d0cb00030000fffffffffffffff800000500000003d00000000d0000002a00000447000002d3000000000200000005000000000000000017000004ff000003cf",
+    "window_state": "000000ff00000000fd00000002000000000000027c0000035ffc0200000002fb00000020007300740069006d0075006c00750073005f0064006900730070006c006100790100000032000001280000009a00fffffffb000000160064006f0063006b005f00630061006d00650072006101000001630000022e0000009f00ffffff000000010000027b0000035ffc0200000005fb000000100064006f0063006b005f006c006f00670100000032000000880000005f00fffffffb0000001e0064006f0063006b005f006600720061006d00650072006100740065007301000000c30000004e000000360000008bfb0000001c0064006f0063006b005f00700072006f006a006500630074006f0072010000011a0000008d0000008700fffffffb0000001e0064006f0063006b005f006d006f006e00690074006f00720069006e006701000001b0000001e10000008900fffffffb000000140064006f0063006b005f006500780074007200610000000000ffffffff0000005f00ffffff000000000000035f00000004000000040000000800000008fc0000000100000002000000010000001e0074006f006f006c006200610072005f0063006f006e00740072006f006c0100000000ffffffff0000000000000000"
+  },
+  "imaging": {
+    "microscope_config": true
+  },
+  "stimulus": {
+    "calibration_params": {
+      "cam_to_proj": 0,
+      "length_mm": 102.53,
+      "length_px": 446,
+      "mm_px": 0.2298878923766816,
+      "proj_to_cam": 0
+    },
+    "display_params": {
+      "pos": [
+        241,
+        347
+      ],
+      "size": [
+        792,
+        446
+      ]
+    },
+    "log": [
+      {
+        "background_luminance": 127,
+        "bar_initial_position": 0,
+        "bar_luminance": 127,
+        "bar_position": 0.0,
+        "bar_speed": 0,
+        "bar_width": 10,
+        "clip_mask": 0,
+        "cylinder_gaze_angle": 60,
+        "deg_map": 0,
+        "deg_per_px": 1.0,
+        "duration": 8,
+        "first_epoch_flag": true,
+        "fish_height": 25.5,
+        "is_horizontal": false,
+        "mirror_offset": 25,
+        "name": "Panobar2pMove",
+        "pixel_per_degree": 3,
+        "real_time_start": "2024-05-30T15:26:32.788324",
+        "real_time_stop": 0,
+        "screen_height": 51,
+        "screen_width": 51,
+        "started": "2024-05-30T15:26:32.707301",
+        "t_start": 0.081023,
+        "t_stop": 8.005861,
+        "texture_buffer_id": 0,
+        "top_mask": 0,
+        "wallpaper_size": [
+          120,
+          360
+        ],
+        "win_h": 210,
+        "win_w": 210,
+        "window_corners": [
+          [
+            0,
+            445
+          ],
+          [
+            235,
+            0
+          ],
+          [
+            680,
+            235
+          ]
+        ]
+      },
+      {
+        "background_luminance": 255,
+        "bar_initial_position": 0,
+        "bar_luminance": 255,
+        "bar_position": 0.0,
+        "bar_speed": 0,
+        "bar_width": 10,
+        "clip_mask": 0,
+        "cylinder_gaze_angle": 60,
+        "deg_map": 0,
+        "deg_per_px": 1.0,
+        "duration": 8,
+        "first_epoch_flag": false,
+        "fish_height": 25.5,
+        "is_horizontal": false,
+        "mirror_offset": 25,
+        "name": "Panobar2pMove",
+        "pixel_per_degree": 3,
+        "real_time_start": "2024-05-30T15:26:40.713162",
+        "real_time_stop": 0,
+        "screen_height": 51,
+        "screen_width": 51,
+        "t_start": 8.005861,
+        "t_stop": 16.001132,
+        "texture_buffer_id": 0,
+        "top_mask": 0,
+        "wallpaper_size": [
+          120,
+          360
+        ],
+        "win_h": 210,
+        "win_w": 210,
+        "window_corners": [
+          [
+            0,
+            445
+          ],
+          [
+            235,
+            0
+          ],
+          [
+            680,
+            235
+          ]
+        ]
+      },
+      {
+        "background_luminance": 0,
+        "bar_initial_position": 0,
+        "bar_luminance": 0,
+        "bar_position": 0.0,
+        "bar_speed": 0,
+        "bar_width": 10,
+        "clip_mask": 0,
+        "cylinder_gaze_angle": 60,
+        "deg_map": 0,
+        "deg_per_px": 1.0,
+        "duration": 8,
+        "first_epoch_flag": false,
+        "fish_height": 25.5,
+        "is_horizontal": false,
+        "mirror_offset": 25,
+        "name": "Panobar2pMove",
+        "pixel_per_degree": 3,
+        "real_time_start": "2024-05-30T15:26:48.708433",
+        "real_time_stop": 0,
+        "screen_height": 51,
+        "screen_width": 51,
+        "t_start": 16.001132,
+        "t_stop": 24.002223,
+        "texture_buffer_id": 0,
+        "top_mask": 0,
+        "wallpaper_size": [
+          120,
+          360
+        ],
+        "win_h": 210,
+        "win_w": 210,
+        "window_corners": [
+          [
+            0,
+            445
+          ],
+          [
+            235,
+            0
+          ],
+          [
+            680,
+            235
+          ]
+        ]
+      },
+      {
+        "background_luminance": 255,
+        "bar_initial_position": 0,
+        "bar_luminance": 255,
+        "bar_position": 0.0,
+        "bar_speed": 0,
+        "bar_width": 10,
+        "clip_mask": 0,
+        "cylinder_gaze_angle": 60,
+        "deg_map": 0,
+        "deg_per_px": 1.0,
+        "duration": 8,
+        "first_epoch_flag": false,
+        "fish_height": 25.5,
+        "is_horizontal": false,
+        "mirror_offset": 25,
+        "name": "Panobar2pMove",
+        "pixel_per_degree": 3,
+        "real_time_start": "2024-05-30T15:26:56.709524",
+        "real_time_stop": 0,
+        "screen_height": 51,
+        "screen_width": 51,
+        "t_start": 24.002223,
+        "t_stop": 32.003343,
+        "texture_buffer_id": 0,
+        "top_mask": 0,
+        "wallpaper_size": [
+          120,
+          360
+        ],
+        "win_h": 210,
+        "win_w": 210,
+        "window_corners": [
+          [
+            0,
+            445
+          ],
+          [
+            235,
+            0
+          ],
+          [
+            680,
+            235
+          ]
+        ]
+      },
+      {
+        "background_luminance": 0,
+        "bar_initial_position": 0,
+        "bar_luminance": 0,
+        "bar_position": 0.0,
+        "bar_speed": 0,
+        "bar_width": 10,
+        "clip_mask": 0,
+        "cylinder_gaze_angle": 60,
+        "deg_map": 0,
+        "deg_per_px": 1.0,
+        "duration": 8,
+        "first_epoch_flag": false,
+        "fish_height": 25.5,
+        "is_horizontal": false,
+        "mirror_offset": 25,
+        "name": "Panobar2pMove",
+        "pixel_per_degree": 3,
+        "real_time_start": "2024-05-30T15:27:04.710644",
+        "real_time_stop": 0,
+        "screen_height": 51,
+        "screen_width": 51,
+        "t_start": 32.003343,
+        "t_stop": 40.008639,
+        "texture_buffer_id": 0,
+        "top_mask": 0,
+        "wallpaper_size": [
+          120,
+          360
+        ],
+        "win_h": 210,
+        "win_w": 210,
+        "window_corners": [
+          [
+            0,
+            445
+          ],
+          [
+            235,
+            0
+          ],
+          [
+            680,
+            235
+          ]
+        ]
+      },
+      {
+        "background_luminance": 255,
+        "bar_initial_position": 0,
+        "bar_luminance": 255,
+        "bar_position": 0.0,
+        "bar_speed": 0,
+        "bar_width": 10,
+        "clip_mask": 0,
+        "cylinder_gaze_angle": 60,
+        "deg_map": 0,
+        "deg_per_px": 1.0,
+        "duration": 8,
+        "first_epoch_flag": false,
+        "fish_height": 25.5,
+        "is_horizontal": false,
+        "mirror_offset": 25,
+        "name": "Panobar2pMove",
+        "pixel_per_degree": 3,
+        "real_time_start": "2024-05-30T15:27:12.715940",
+        "real_time_stop": 0,
+        "screen_height": 51,
+        "screen_width": 51,
+        "t_start": 40.008639,
+        "t_stop": 48.007029,
+        "texture_buffer_id": 0,
+        "top_mask": 0,
+        "wallpaper_size": [
+          120,
+          360
+        ],
+        "win_h": 210,
+        "win_w": 210,
+        "window_corners": [
+          [
+            0,
+            445
+          ],
+          [
+            235,
+            0
+          ],
+          [
+            680,
+            235
+          ]
+        ]
+      },
+      {
+        "background_luminance": 0,
+        "bar_initial_position": 0,
+        "bar_luminance": 0,
+        "bar_position": 0.0,
+        "bar_speed": 0,
+        "bar_width": 10,
+        "clip_mask": 0,
+        "cylinder_gaze_angle": 60,
+        "deg_map": 0,
+        "deg_per_px": 1.0,
+        "duration": 8,
+        "first_epoch_flag": false,
+        "fish_height": 25.5,
+        "is_horizontal": false,
+        "mirror_offset": 25,
+        "name": "Panobar2pMove",
+        "pixel_per_degree": 3,
+        "real_time_start": "2024-05-30T15:27:20.714330",
+        "real_time_stop": 0,
+        "screen_height": 51,
+        "screen_width": 51,
+        "t_start": 48.007029,
+        "t_stop": 56.009251,
+        "texture_buffer_id": 0,
+        "top_mask": 0,
+        "wallpaper_size": [
+          120,
+          360
+        ],
+        "win_h": 210,
+        "win_w": 210,
+        "window_corners": [
+          [
+            0,
+            445
+          ],
+          [
+            235,
+            0
+          ],
+          [
+            680,
+            235
+          ]
+        ]
+      },
+      {
+        "background_luminance": 255,
+        "bar_initial_position": 0,
+        "bar_luminance": 255,
+        "bar_position": 0.0,
+        "bar_speed": 0,
+        "bar_width": 10,
+        "clip_mask": 0,
+        "cylinder_gaze_angle": 60,
+        "deg_map": 0,
+        "deg_per_px": 1.0,
+        "duration": 8,
+        "first_epoch_flag": false,
+        "fish_height": 25.5,
+        "is_horizontal": false,
+        "mirror_offset": 25,
+        "name": "Panobar2pMove",
+        "pixel_per_degree": 3,
+        "real_time_start": "2024-05-30T15:27:28.716552",
+        "real_time_stop": 0,
+        "screen_height": 51,
+        "screen_width": 51,
+        "t_start": 56.009251,
+        "t_stop": 64.001601,
+        "texture_buffer_id": 0,
+        "top_mask": 0,
+        "wallpaper_size": [
+          120,
+          360
+        ],
+        "win_h": 210,
+        "win_w": 210,
+        "window_corners": [
+          [
+            0,
+            445
+          ],
+          [
+            235,
+            0
+          ],
+          [
+            680,
+            235
+          ]
+        ]
+      },
+      {
+        "background_luminance": 0,
+        "bar_initial_position": 0,
+        "bar_luminance": 0,
+        "bar_position": 0.0,
+        "bar_speed": 0,
+        "bar_width": 10,
+        "clip_mask": 0,
+        "cylinder_gaze_angle": 60,
+        "deg_map": 0,
+        "deg_per_px": 1.0,
+        "duration": 8,
+        "first_epoch_flag": false,
+        "fish_height": 25.5,
+        "is_horizontal": false,
+        "mirror_offset": 25,
+        "name": "Panobar2pMove",
+        "pixel_per_degree": 3,
+        "real_time_start": "2024-05-30T15:27:36.708902",
+        "real_time_stop": 0,
+        "screen_height": 51,
+        "screen_width": 51,
+        "t_start": 64.001601,
+        "t_stop": 72.000957,
+        "texture_buffer_id": 0,
+        "top_mask": 0,
+        "wallpaper_size": [
+          120,
+          360
+        ],
+        "win_h": 210,
+        "win_w": 210,
+        "window_corners": [
+          [
+            0,
+            445
+          ],
+          [
+            235,
+            0
+          ],
+          [
+            680,
+            235
+          ]
+        ]
+      },
+      {
+        "background_luminance": 255,
+        "bar_initial_position": 0,
+        "bar_luminance": 255,
+        "bar_position": 0.0,
+        "bar_speed": 0,
+        "bar_width": 10,
+        "clip_mask": 0,
+        "cylinder_gaze_angle": 60,
+        "deg_map": 0,
+        "deg_per_px": 1.0,
+        "duration": 8,
+        "first_epoch_flag": false,
+        "fish_height": 25.5,
+        "is_horizontal": false,
+        "mirror_offset": 25,
+        "name": "Panobar2pMove",
+        "pixel_per_degree": 3,
+        "real_time_start": "2024-05-30T15:27:44.708258",
+        "real_time_stop": 0,
+        "screen_height": 51,
+        "screen_width": 51,
+        "t_start": 72.000957,
+        "t_stop": 80.001683,
+        "texture_buffer_id": 0,
+        "top_mask": 0,
+        "wallpaper_size": [
+          120,
+          360
+        ],
+        "win_h": 210,
+        "win_w": 210,
+        "window_corners": [
+          [
+            0,
+            445
+          ],
+          [
+            235,
+            0
+          ],
+          [
+            680,
+            235
+          ]
+        ]
+      },
+      {
+        "background_luminance": 0,
+        "bar_initial_position": 0,
+        "bar_luminance": 0,
+        "bar_position": 0.0,
+        "bar_speed": 0,
+        "bar_width": 10,
+        "clip_mask": 0,
+        "cylinder_gaze_angle": 60,
+        "deg_map": 0,
+        "deg_per_px": 1.0,
+        "duration": 8,
+        "first_epoch_flag": false,
+        "fish_height": 25.5,
+        "is_horizontal": false,
+        "mirror_offset": 25,
+        "name": "Panobar2pMove",
+        "pixel_per_degree": 3,
+        "real_time_start": "2024-05-30T15:27:52.708984",
+        "real_time_stop": 0,
+        "screen_height": 51,
+        "screen_width": 51,
+        "t_start": 80.001683,
+        "t_stop": 88.00362,
+        "texture_buffer_id": 0,
+        "top_mask": 0,
+        "wallpaper_size": [
+          120,
+          360
+        ],
+        "win_h": 210,
+        "win_w": 210,
+        "window_corners": [
+          [
+            0,
+            445
+          ],
+          [
+            235,
+            0
+          ],
+          [
+            680,
+            235
+          ]
+        ]
+      },
+      {
+        "OLduration": 5,
+        "OLperiod": 20,
+        "OLspeed": 18,
+        "background_color": 0,
+        "bout_onset_t": 698.830812,
+        "clip_mask": 0,
+        "cylinder_gaze_angle": 60,
+        "duration": 720,
+        "dynamic_parameters": [
+          "x",
+          "y",
+          "theta",
+          "flow_vel",
+          "fish_vel",
+          "fish_theta",
+          "fish_swimming",
+          "turn_pending",
+          "start_theta_update",
+          "goal_theta"
+        ],
+        "fish_height": 25.5,
+        "fish_swimming": 0,
+        "fish_theta": -0.01826499088272045,
+        "fish_vel": 0.04592723839771653,
+        "flow_vel": 0,
+        "gain_theta": 1.0,
+        "goal_theta": 9.471543939719378,
+        "lag": 0,
+        "mirror_offset": 25,
+        "mirrored": false,
+        "name": "doublesuns",
+        "pixel_per_degree": 3,
+        "prev_fish_swimming": 0,
+        "real_time_start": "2024-05-30T15:28:00.710921",
+        "real_time_stop": 0,
+        "scene_mat": 0,
+        "screen_height": 51,
+        "screen_width": 51,
+        "start_theta_update": 0,
+        "swimming_threshold": 0.1,
+        "t_start": 88.00362,
+        "t_stop": 808.007501,
+        "tbl_lag": 0.05,
+        "texture_buffer_id": 1,
+        "theta": 9.458331517752331,
+        "theta_delay": 0.07,
+        "theta_tau": 0.05,
+        "top_mask": 0,
+        "turn_pending": 0,
+        "vigor_gain": 30,
+        "wallpaper_shape": [
+          240,
+          720
+        ],
+        "win_h": 210,
+        "win_w": 210,
+        "window_corners": [
+          [
+            0,
+            445
+          ],
+          [
+            235,
+            0
+          ],
+          [
+            680,
+            235
+          ]
+        ],
+        "x": -7.19694701810243,
+        "y": 67.47712232347534
+      },
+      {
+        "OLduration": 5,
+        "OLperiod": 20,
+        "OLspeed": 18,
+        "background_color": 0,
+        "bout_onset_t": 711.618134,
+        "clip_mask": 0,
+        "cylinder_gaze_angle": 60,
+        "duration": 720,
+        "dynamic_parameters": [
+          "x",
+          "y",
+          "theta",
+          "flow_vel",
+          "fish_vel",
+          "fish_theta",
+          "fish_swimming",
+          "turn_pending",
+          "start_theta_update",
+          "goal_theta"
+        ],
+        "fish_height": 25.5,
+        "fish_swimming": 0,
+        "fish_theta": 0.010853514388817409,
+        "fish_vel": 0.02496536017451988,
+        "flow_vel": 0,
+        "gain_theta": 1.0,
+        "goal_theta": -1.888755594100307,
+        "lag": 0,
+        "mirror_offset": 25,
+        "mirrored": true,
+        "name": "doublesuns",
+        "pixel_per_degree": 3,
+        "prev_fish_swimming": 0,
+        "real_time_start": "2024-05-30T15:40:00.714802",
+        "real_time_stop": 0,
+        "scene_mat": 0,
+        "screen_height": 51,
+        "screen_width": 51,
+        "start_theta_update": 0,
+        "swimming_threshold": 0.1,
+        "t_start": 808.007501,
+        "t_stop": 1528.005238,
+        "tbl_lag": 0.05,
+        "texture_buffer_id": 1,
+        "theta": -1.9020101310076305,
+        "theta_delay": 0.07,
+        "theta_tau": 0.05,
+        "top_mask": 0,
+        "turn_pending": 0,
+        "vigor_gain": 30,
+        "wallpaper_shape": [
+          240,
+          720
+        ],
+        "win_h": 210,
+        "win_w": 210,
+        "window_corners": [
+          [
+            0,
+            445
+          ],
+          [
+            235,
+            0
+          ],
+          [
+            680,
+            235
+          ]
+        ],
+        "x": 17.459204568571582,
+        "y": 3.170097805410872
+      },
+      {
+        "OLduration": 5,
+        "OLperiod": 20,
+        "OLspeed": 18,
+        "background_color": 0,
+        "bout_onset_t": 310.004178,
+        "clip_mask": 0,
+        "cylinder_gaze_angle": 60,
+        "duration": 360,
+        "dynamic_parameters": [
+          "x",
+          "y",
+          "theta",
+          "flow_vel",
+          "fish_vel",
+          "fish_theta",
+          "fish_swimming",
+          "turn_pending",
+          "start_theta_update",
+          "goal_theta"
+        ],
+        "fish_height": 25.5,
+        "fish_swimming": 0,
+        "fish_theta": 0.021859748586490216,
+        "fish_vel": 0.043908124617742225,
+        "flow_vel": 0,
+        "gain_theta": 1.0,
+        "goal_theta": -1.7035049640306357,
+        "lag": 0,
+        "mirror_offset": 25,
+        "mirrored": false,
+        "name": "doublesuns",
+        "pixel_per_degree": 3,
+        "prev_fish_swimming": 0,
+        "real_time_start": "2024-05-30T15:52:00.712539",
+        "real_time_stop": 0,
+        "scene_mat": 0,
+        "screen_height": 51,
+        "screen_width": 51,
+        "start_theta_update": 0,
+        "swimming_threshold": 0.1,
+        "t_start": 1528.005238,
+        "t_stop": 1888.006076,
+        "tbl_lag": 0.05,
+        "texture_buffer_id": 1,
+        "theta": -1.7165408104048097,
+        "theta_delay": 0.07,
+        "theta_tau": 0.05,
+        "top_mask": 0,
+        "turn_pending": 0,
+        "vigor_gain": 30,
+        "wallpaper_shape": [
+          240,
+          720
+        ],
+        "win_h": 210,
+        "win_w": 210,
+        "window_corners": [
+          [
+            0,
+            445
+          ],
+          [
+            235,
+            0
+          ],
+          [
+            680,
+            235
+          ]
+        ],
+        "x": -3.944964437022742,
+        "y": 8.010687054422927
+      }
+    ],
+    "protocol": {
+      "E0084_panoramic_sun": {
+        "v10b": {
+          "OLduration": 5,
+          "OLperiod": 20,
+          "OLspeed": 18,
+          "duration_learn": 12,
+          "duration_post": 6,
+          "duration_pre": 12,
+          "flash_duration": 8,
+          "flash_repetition": 5,
+          "mirror_offset": 25,
+          "n_repeats": 1,
+          "post_pause": 0.0,
+          "pre_pause": 0.0,
+          "window_height": 210,
+          "window_width": 210
+        }
+      }
+    },
+    "stimulus_log": "150608_stimulus_log.hdf5"
+  },
+  "tracking": {
+    "behavior_log": "152608_behavior_log.hdf5",
+    "diagnostics": {
+      "image": "/source/filtering/filtered"
+    },
+    "estimator_log": "152608_estimator_log.hdf5",
+    "image": "152608_img.png",
+    "reset": {
+      "reset": false
+    }
+  },
+  "tracking+filtering": {
+    "clip": 44,
+    "color_invert": false,
+    "filter_size": 4,
+    "image_scale": 1.0
+  },
+  "tracking+source": {},
+  "tracking+tail_tracking": {
+    "n_output_segments": 7,
+    "n_segments": 7,
+    "reset_zero": false,
+    "tail_filter_width": 0.0,
+    "tail_length": [
+      0.008935729085131072,
+      0.23564456975244116
+    ],
+    "tail_start": [
+      0.6680580167806747,
+      0.8575602568022679
+    ],
+    "time_filter_weight": 0.0,
+    "window_size": 15
+  }
+}

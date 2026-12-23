@@ -1,0 +1,8 @@
+Read the analysis query below, inspect the dataset, and complete the analysis.
+
+query:
+To test how the head direction (HD) cell population behaves in a twofold symmetric visual scene relative to the simple ring-attractor / flip-flop prediction of landmark-to-bump anchoring, analyze the bump-scene mapping for an example fish. Decode bump phase from selected HD-cell population activity in pre-learning, learning, and post-training epochs. Plot bump phase versus scene orientation θ for each epoch as three side-by-side scatter plots.
+
+dataset: ./source_data/
+
+metadata: ./source_data/dataset_meta.json

@@ -61,7 +61,7 @@ try {
   run("npm", ["install", "--global", "--prefix", prefix, "--ignore-scripts", "--include=optional", ...(toolsPackage ? [toolsPackage] : []), tarball]);
   const installedPackage = join(prefix, ...(process.platform === "win32" ? [] : ["lib"]), "node_modules", "seekbrain");
   const installedRecipes = join(installedPackage, "recipes");
-  const installedExample = join(installedPackage, "examples", "zebrafish-sc-network-modules");
+  const examples = join(installedPackage, "examples");
   await access(join(installedPackage, "assets", "readme", "zebrafish-sc-modules-original.png"));
   await access(join(installedPackage, "assets", "readme", "zebrafish-sc-modules-seekbrain.png"));
   await access(join(installedPackage, "assets", "readme", "zebrafish-sc-atlas-original.png"));
@@ -80,14 +80,22 @@ try {
   assert.deepEqual(loader.getSkills().diagnostics, []);
   const exampleRecipe = join(installedRecipes, "Single-modality", "Dynamics Modality", "ns_ana-zebrafish-ca-pearson-fc_matrix");
   await access(join(exampleRecipe, "scripts", "reference_implementation.py"));
-  assert.match(await readFile(join(installedExample, "question.txt"), "utf8"), /hierarchical consensus algorithm/);
-  assert.match(await readFile(join(installedExample, "question-atlas-overlay.txt"), "utf8"), /top and side views/);
-  await access(join(installedExample, "dataset", "Files", "SC_matrix_directed_terminals_expanded.npy"));
-  await access(join(installedExample, "dataset", "Files", "SC_matrix_undirected_terminals_expanded.npy"));
-  await access(join(installedExample, "dataset", "excluded_regions.npy"));
-  await access(join(installedExample, "dataset", "Atlas", "centroids.pkl"));
-  await access(join(installedExample, "dataset", "Atlas", "XY_H2BGCaMP6s.tif"));
-  await access(join(installedExample, "dataset", "Atlas", "XZ_H2BGCaMP6s.tif"));
+  await access(join(examples, "README.md"));
+  const exampleNames = (await readdir(examples)).filter(name => /^0[1-6]_/.test(name)).sort();
+  assert.deepEqual(exampleNames.map(name => name.slice(0, 2)), ["01", "02", "03", "04", "05", "06"]);
+  for (const name of exampleNames) {
+    const projectDir = join(examples, name);
+    const dataDir = join(projectDir, "source_data");
+    const query = await readFile(join(projectDir, "query.md"), "utf8");
+    assert(query.includes("./source_data/dataset_meta.json"));
+    const metadata = JSON.parse(await readFile(join(dataDir, "dataset_meta.json"), "utf8"));
+    assert(Object.keys(metadata.files).length > 0);
+    if (name.slice(0, 2) <= "03") {
+      for (const path of Object.keys(metadata.files)) await access(join(dataDir, path));
+    } else {
+      assert.deepEqual(await readdir(dataDir), ["dataset_meta.json"]);
+    }
+  }
   await assert.rejects(access(join(exampleRecipe, "code", "reference_implementation.py")));
   await assert.rejects(access(join(installedPackage, "library")));
 

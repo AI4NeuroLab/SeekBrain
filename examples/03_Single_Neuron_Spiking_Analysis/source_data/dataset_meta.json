@@ -1,0 +1,58 @@
+{
+  "paper": {
+    "title": "The dynamics and geometry of choice in the premotor cortex",
+    "authors": "Genkin et al.",
+    "journal": "Nature",
+    "year": 2025,
+    "doi": "10.1038/s41586-025-09199-1",
+    "url": "https://doi.org/10.1038/s41586-025-09199-1",
+    "figure": "Figure 3, panel C"
+  },
+  "dataset": {
+    "species": "Macaque (2 monkeys)",
+    "repository": "Figshare (version 1)",
+    "repository_url": "https://doi.org/10.6084/m9.figshare.29052116.v1",
+    "license": "CC BY 4.0",
+    "description": "Single-unit recordings from macaque dorsal premotor cortex (PMd) during a reaction-time checkerboard color-discrimination task (left/right choice; easy vs. hard stimulus coherence)."
+  },
+  "data_dir": "<DATA_DIR> is the directory containing this file; all paths below are relative to it.",
+  "files": {
+    "dataset_full/units_data.parquet": {
+      "format": "Parquet; one row per unit (986 units, both monkeys)",
+      "columns": [
+        "subject_id",
+        "session_id",
+        "unit_id",
+        "unit_quality ('sua'/'hash'/'mua')",
+        "unit_metadata (JSON string)",
+        "channel_id (1-16)"
+      ]
+    },
+    "dataset_full/trials_metadata.parquet/subject_id=0/session_id=50/": {
+      "format": "Hive-partitioned Parquet (one session); one row per trial",
+      "columns": [
+        "trial_id",
+        "stim_coh",
+        "stim_difficulty ('easy'/'hard')",
+        "chosen_side ('Left'/'Right')",
+        "correct_response",
+        "stim_onset (s from trial start)",
+        "reaction_times (s from stimulus onset)",
+        "recorded_units (unit_ids recorded on the trial)"
+      ],
+      "notes": "Load with pd.read_parquet on the partition directory."
+    },
+    "dataset_full/spikes_data.parquet/subject_id=0/session_id=50/": {
+      "format": "Hive-partitioned Parquet (one session); one row per unit x trial",
+      "columns": [
+        "unit_id",
+        "trial_id",
+        "spike_times (list of s, relative to trial start)"
+      ],
+      "notes": "Merge with trials_metadata on trial_id; subtract stim_onset to align spikes to stimulus onset."
+    }
+  },
+  "notes": [
+    "Only subject 0 / session 50 spike and trial data are included; units_data.parquet lists units across all sessions."
+  ]
+}

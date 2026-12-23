@@ -4,3 +4,6 @@
 *.zip binary
 *.tgz binary
 packages/*/licenses/** -text whitespace=cr-at-eol
+
+# Preserve line endings in the original acquisition metadata.
+examples/02_Head_Direction_Cell_Analysis/source_data/main03/**/scandata.json -text whitespace=cr-at-eol

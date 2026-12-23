@@ -5,7 +5,7 @@ The built-in PDF renderer also redistributes the STIXGeneral font family under
 the SIL Open Font License; the complete font license is included at
 `assets/fonts/LICENSE_STIX.txt`.
 
-The direct runtime dependency metadata installed for the `0.1.4` source version is:
+The direct runtime dependency metadata installed for the `0.1.6` source version is:
 
 | Package | Version | Declared license |
 | --- | --- | --- |
@@ -63,10 +63,13 @@ notices with redistributed copies. The standalone installer's full Node
 distribution also retains Node's license and third-party notices in
 `runtime/LICENSE`.
 
-## Bundled zebrafish example data
+## Example datasets
 
-The files under `examples/zebrafish-sc-network-modules/dataset/` are an
-unchanged, focused subset of the processed data accompanying:
+See [Data licenses and attribution](examples/README.md#data-licenses-and-attribution)
+for the included subsets, metadata changes, and data licenses. SeekBrain's MIT
+license applies to the software.
+
+### 01 · Zebrafish structural connectivity
 
 Antoine Légaré, Mado Lemieux, Vincent Boily, Sandrine Poulin, Arthur Légaré,
 Patrick Desrosiers, and Paul De Koninck, “Structural and genetic determinants
@@ -80,8 +83,22 @@ Dataset: https://doi.org/10.5683/SP3/IIVGOB
 
 Associated code: https://github.com/pdesrosiers/Legare-zebrafish-brain-networks
 
-See `examples/zebrafish-sc-network-modules/dataset/LICENSE_DATA.md` for the
-file-level attribution included with the example.
+### 02 · Zebrafish head direction coding
+
+Ryosuke Tanaka and Ruben Portugues, *Dataset for "Plastic landmark anchoring
+in zebrafish compass neurons"*, [Zenodo](https://doi.org/10.5281/zenodo.17233579),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The example includes
+one recording with the experimenter name and local paths omitted from the
+behavioral metadata.
+
+### 03 · Macaque premotor cortex recordings
+
+Mikhail Genkin, Krishna V. Shenoy, Chandramouli Chandrasekaran, and Tatiana A. Engel,
+“The dynamics and geometry of choice in the premotor cortex,” *Nature* (2025).
+The example includes spike and trial tables for subject 0, session 50, and the
+unit table across all sessions. These files are a subset of the
+[Figshare data record, version 1](https://doi.org/10.6084/m9.figshare.29052116.v1),
+distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## Pi Web Access
 

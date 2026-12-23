@@ -1,0 +1,34 @@
+{
+  "paper": {
+    "title": "Brain-wide representations of behavior spanning multiple timescales and states in C. elegans",
+    "authors": "Atanas, Kim et al.",
+    "journal": "Cell",
+    "year": 2023,
+    "doi": "10.1016/j.cell.2023.07.035",
+    "url": "https://doi.org/10.1016/j.cell.2023.07.035",
+    "figure": "Figure 3, panel G"
+  },
+  "dataset": {
+    "species": "Caenorhabditis elegans",
+    "repository": "Zenodo",
+    "repository_url": "https://doi.org/10.5281/zenodo.8150515",
+    "description": "Whole-brain (pan-neuronal) GCaMP calcium imaging in freely moving C. elegans with simultaneous behavior tracking (velocity, head curvature, and feeding). The files listed below are pre-computed analysis outputs from Zenodo record 8150515 (download each .jld2.bz2 archive and decompress to .jld2 under source_data/)."
+  },
+  "data_dir": "<DATA_DIR> is the directory containing this file; all paths below are relative to it.",
+  "files": {
+    "fit_results_lite.jld2": {
+      "format": "JLD2 (Julia serialization in an HDF5 container). Readable with h5py (dereference object references) or with Julia JLD2.jl.",
+      "size": "1.8 GB (decompressed from fit_results_lite.jld2.bz2)",
+      "archive": "fit_results_lite.jld2.bz2",
+      "download_url": "https://zenodo.org/api/records/8150515/files/fit_results_lite.jld2.bz2/content",
+      "description": "Reduced CePNEM model-fit results per animal: neural activity traces, behavioral variables used for fitting, and CePNEM posterior fits describing each neuron's encoding of behavior."
+    },
+    "analysis_dict.jld2": {
+      "format": "JLD2 (Julia serialization in an HDF5 container). Readable with h5py (dereference object references) or with Julia JLD2.jl.",
+      "size": "0.41 GB (decompressed from analysis_dict.jld2.bz2)",
+      "archive": "analysis_dict.jld2.bz2",
+      "download_url": "https://zenodo.org/api/records/8150515/files/analysis_dict.jld2.bz2/content",
+      "description": "Summary analysis dictionary across animals, including processed per-neuron metrics derived from the CePNEM fits (e.g., encoding/tuning of velocity, head curvature, and feeding)."
+    }
+  }
+}
