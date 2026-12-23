@@ -10,6 +10,7 @@ import type { WorkflowRunContext } from "../seekbrain/run-lifecycle.ts";
 import { reportFormats, type ReportPdfPolicy } from "./report-pdf-policy.ts";
 import { exportReportPdf } from "../seekbrain/report-pdf-exporter.ts";
 import { PlanResultSchema, FormulationResultSchema, CodeResultSchema, ValidationResultSchema, ReportResultSchema, TaskSchema, checkTasks, type Task, type TaskGraph } from "./interfaces.ts";
+import { coverageForPrompt, dependencySummary, evidenceForPrompt, taskDetails, taskInventory } from "./output-summary.ts";
 import { inventory, recordOutputs, availableOutputs, sealOutputs, decisionValue, type OutputRecord } from "./outputs.ts";
 
 import { deepState, currentRound, newRound, deepNext, deepContext, decisionRequest, snapshotDocument, type StudyRun, type ResearchDecision } from "./deep-research.ts";
@@ -233,7 +234,7 @@ export class StudyWorkflow {
       }
       const roundIds = new Set(deep ? currentRound(deep).task_ids : []);
       const history = deep ? previous?.tasks.filter(task => !roundIds.has(task.id)) || [] : [];
-      const existing = deep ? await this.evidence(run).catch(() => ({ evidence: [], progress: [] })) : undefined;
+      const existing = deep ? await this.agentEvidence(run).catch(() => ({ evidence: [], progress: [] })) : undefined;
       const result = await this.dependencies.runAgent({ stage: "formulation", run, workDir: root, schema: FormulationResultSchema, signal,
         prompt: `${await this.context(run)}\n\nScientific plan(s), in their original format:\n${plan}\n\nExisting tasks and results (keep unchanged IDs and definitions when still applicable):\n${JSON.stringify(deep ? { historical_tasks_read_only: history, current_round_tasks: previous?.tasks.filter(task => roundIds.has(task.id)) || [], reviewed_results: existing } : previous?.tasks || [])}\n${deep ? `Return only new or corrected work for round ${deep.round}; do not return or rewrite historical tasks. Use IDs prefixed r${String(deep.round).padStart(2, "0")}_ and depend on historical task IDs when consuming their reviewed outputs. Keep each new task reasonably sized; one task may suffice. Never overwrite historical result files.` : ""}\n\nReturn only executable task instructions and dependencies. No execution contract or fixed deliverable filenames. You may write .seekbrain/task_draft.json and finalize its path instead.` });
       const proposed = result.tasks || (existsSync(new PathPolicy(root).resolve(result.formulation_path || ".seekbrain/task_draft.json")) ? (await readJson(new PathPolicy(root).resolve(result.formulation_path || ".seekbrain/task_draft.json"))).tasks : undefined);
@@ -362,8 +363,9 @@ export class StudyWorkflow {
     });
   }
 
-  private async inputs(run: WorkflowRunContext, task: Task): Promise<{ inputs: Json[]; blocked?: string }> {
+  private async inputs(run: WorkflowRunContext, task: Task): Promise<{ inputs: Json[] | Json; blocked?: string }> {
     const inputs: Json[] = [];
+    const requestedPaths = new Set<string>();
     for (const id of task.depends_on || []) {
       let producer: Json;
       try { producer = await readJson(this.taskPath(run, id)); } catch { return { inputs, blocked: `Dependency has no usable result: ${id}` }; }
@@ -374,11 +376,16 @@ export class StudyWorkflow {
       if (!requested.length && !actual.outputs.length) return { inputs, blocked: `Dependency has no reviewed usable outputs: ${id}` };
       for (const input of requested) {
         const producerPath = input.path ? relative(this.root(run), new PathPolicy(this.root(run)).resolve(resolve(this.root(run), producer.output_dir || ".", input.path))) : undefined;
-        if (input.required !== false && !actual.outputs.some(a => (!input.role || a.role === input.role) && (!input.path || a.path === input.path || a.path === producerPath))) return { inputs, blocked: `Required dependency output unavailable: ${id} ${input.role || input.path || ""}` };
+        const matches = actual.outputs.filter(a => (!input.role || a.role === input.role) && (!input.path || a.path === input.path || a.path === producerPath));
+        for (const match of matches) requestedPaths.add(match.path);
+        if (input.required !== false && !matches.length) return { inputs, blocked: `Required dependency output unavailable: ${id} ${input.role || input.path || ""}` };
       }
       inputs.push({ task_id: id, validation: producer.validation, outputs: actual.outputs, limits: producer.validation?.limits || [], warnings: actual.warnings });
     }
-    return { inputs };
+    const path = join(dirname(this.taskPath(run, task.id)), "inputs.json");
+    const summary = dependencySummary(inputs, path, requestedPaths);
+    if (!Array.isArray(summary)) await atomicWriteJson(path, inputs);
+    return { inputs: summary };
   }
 
   private async copyTaskSummary(run: WorkflowRunContext, task: Task, workDir: string): Promise<void> {
@@ -399,7 +406,7 @@ export class StudyWorkflow {
     }
   }
 
-  private async runTask(parent: WorkflowRunContext, task: Task, graph: TaskGraph, inputs: Json[], validationEnabled: boolean, signal?: AbortSignal, onProgress?: (progress: Json) => void): Promise<void> {
+  private async runTask(parent: WorkflowRunContext, task: Task, graph: TaskGraph, inputs: Json[] | Json, validationEnabled: boolean, signal?: AbortSignal, onProgress?: (progress: Json) => void): Promise<void> {
     const root = this.root(parent), statePath = this.taskPath(parent, task.id), runDir = dirname(statePath);
     await mkdir(runDir, { recursive: true });
     const workDir = !deepState(parent) && graph.tasks.length === 1 ? root : join(root, "tasks", task.id);
@@ -419,8 +426,9 @@ export class StudyWorkflow {
         if (state.verify_only && graph.tasks.length === 1) parent.activity?.reuseAnalysis();
         await progress(state.verify_only ? (validationEnabled ? "validation_resumed" : "code_reused") : "code_started");
         const before = await inventory(workDir, root);
+        const feedback = taskDetails(state.repair || "", "repair", statePath);
         const payload = state.verify_only ? { summary: state.execution?.summary || "Reusing completed computation" } : await this.dependencies.runAgent({ stage: "code", run, workDir, schema: CodeResultSchema, signal,
-          prompt: `${instruction}\n\nExisting outputs: ${JSON.stringify(state.result?.outputs || [])}\nRepair feedback: ${state.repair || ""}\nInspect existing results before computing; reuse complete results and repair only affected code/rendering. Return actual output paths; no fixed filenames, separate conclusion or mandatory statistics JSON.` });
+          prompt: `${instruction}\n\nExisting outputs: ${JSON.stringify(taskInventory(state.result?.outputs || [], statePath))}\nRepair feedback: ${typeof feedback === "string" ? feedback : JSON.stringify(feedback)}\nInspect existing results before computing; reuse complete results and repair only affected code/rendering. Return actual output paths; no fixed filenames, separate conclusion or mandatory statistics JSON.` });
         const recorded = await recordOutputs(root, workDir, before, payload, state.result?.outputs || []);
         state.execution = { status: agentEnded(payload) ? "completed" : "incomplete", summary: payload.summary || "", error: payload.__agent?.error, warnings: [...(payload.warnings || []), ...(payload.__agent?.warnings || []), ...recorded.warnings], finalize_recovered: payload.__agent?.normal_end && !payload.__agent?.ok };
         parent.activity?.files("Analysis", recorded.outputs.filter(o => o.kind === "figure" || o.kind === "markdown").map(o => o.path));
@@ -449,7 +457,7 @@ export class StudyWorkflow {
         state.validation = { decision: "unreviewed", issues: ["Verification has not completed"] };
         await persist();
         const verdict = await this.dependencies.runAgent({ stage: "validation", run, workDir, schema: ValidationResultSchema, signal,
-          prompt: `${instruction}\n\nActual output inventory:\n${JSON.stringify(recorded.outputs)}\nExecution information:\n${JSON.stringify(state.execution)}\nJudge scientific validity, not filenames or missing auxiliary files. Select usable_paths relative to the output root for partial results; accepted may omit usable_paths to accept the inventory. Require a repair only for an actual scientific/computational error.` });
+          prompt: `${instruction}\n\nActual output inventory:\n${JSON.stringify(taskInventory(recorded.outputs, statePath))}\nExecution information:\n${JSON.stringify(taskDetails(state.execution, "execution", statePath))}\nJudge scientific validity, not filenames or missing auxiliary files. Select usable_paths relative to the output root for partial results; accepted may omit usable_paths to accept the entire inventory, including any omitted entries. Require a repair only for an actual scientific/computational error.` });
         if (!agentEnded(verdict) || !["accepted", "partial", "retry", "unusable"].includes(verdict.decision)) {
           state.validation = { decision: "unreviewed", issues: [verdict.__agent?.error || "No scientific verdict was returned"] };
           state.repair = "Validation did not finish. Preserve the computation; retry verification rather than redoing the analysis.";
@@ -501,6 +509,14 @@ export class StudyWorkflow {
     return { ok: true, flow_version: "0.1.4", original_request: run.state.original_request, output_root: this.root(run), execution_status: graph.status, evidence, progress, coverage, ...(deepState(run) ? { invalidated_outputs: deepState(run)!.invalidated_outputs } : {}), partial: coverage.some(c => !c.included || c.status !== "complete") };
   }
 
+  async agentEvidence(run: WorkflowRunContext): Promise<Json> {
+    const bundle = await this.evidence(run);
+    const path = join(run.runDir, "evidence.json");
+    const summary = evidenceForPrompt(bundle, path);
+    if (summary.evidence_path) await atomicWriteJson(path, bundle);
+    return summary;
+  }
+
   async report(run: WorkflowRunContext, goal?: string, signal?: AbortSignal, formatOverrides?: Json, targets: ReportTargets = {}, userRequest?: UserRequest): Promise<Json> {
     const completed = deepState(run);
     if (completed && ["decision", "complete"].includes(completed.phase) && userRequest && currentRound(completed).report_request_id !== userRequest.messageId) {
@@ -549,7 +565,7 @@ export class StudyWorkflow {
       }
       const reportRun = { ...run, runDir: reportDir };
       const result = await this.dependencies.runAgent({ stage: "report", run: reportRun, workDir: root, schema: ReportResultSchema, signal,
-        prompt: `${await this.context(run)}\n\nPlans: ${JSON.stringify(this.planPaths(run))}\nReport goal: ${goal || "Follow the original request."}\nExplicit report format overrides: ${JSON.stringify(format)}\n${deep ? `Update a cumulative report using the previous report at ${previousReport?.path || "none"} and all still-valid evidence across rounds. Reuse verified background, methods and references when applicable; revise conclusions when evidence changes. Clearly distinguish unresolved limitations and exploratory follow-up. This round produces Markdown; any enabled PDF export happens only after the research decision is finish.\n` : ""}Current evidence and progress:\n${JSON.stringify(bundle)}\nRead actual files against the output root. Outputs with validation.decision=skipped may support findings, but explicitly state that independent scientific validation was disabled and retain their limitations. Other unreviewed/invalid outputs support progress explanations only, never scientific findings. Write the report Markdown to this exact path: ${markdownTarget}\nUse absolute figure links for an internal draft outside the output root's display location. Finalize the exact report_path. ${formats.includes("pdf") ? `The program renders PDF to ${pdfPath}; do not render it yourself.` : "PDF output is disabled for this report. Finish after writing Markdown; do not generate a PDF."} References and conclusions belong here, not in execution tasks.` });
+        prompt: `${await this.context(run)}\n\nPlans: ${JSON.stringify(this.planPaths(run))}\nReport goal: ${goal || "Follow the original request."}\nExplicit report format overrides: ${JSON.stringify(format)}\n${deep ? `Update a cumulative report using the previous report at ${previousReport?.path || "none"} and all still-valid evidence across rounds. Reuse verified background, methods and references when applicable; revise conclusions when evidence changes. Clearly distinguish unresolved limitations and exploratory follow-up. This round produces Markdown; any enabled PDF export happens only after the research decision is finish.\n` : ""}Current evidence and progress:\n${JSON.stringify(evidenceForPrompt(bundle, evidencePath))}\nRead actual files against the output root. Outputs with validation.decision=skipped may support findings, but explicitly state that independent scientific validation was disabled and retain their limitations. Other unreviewed/invalid outputs support progress explanations only, never scientific findings. Write the report Markdown to this exact path: ${markdownTarget}\nUse absolute figure links for an internal draft outside the output root's display location. Finalize the exact report_path. ${formats.includes("pdf") ? `The program renders PDF to ${pdfPath}; do not render it yourself.` : "PDF output is disabled for this report. Finish after writing Markdown; do not generate a PDF."} References and conclusions belong here, not in execution tasks.` });
       const path = resolve(root, result.report_path || markdownTarget);
       if (path !== markdownTarget) throw new Error("Report was not written to the requested path");
       if (!agentEnded(result) || !(await readFile(path, "utf8")).trim()) throw new Error(result.__agent?.error || "No completed report is available");
@@ -569,7 +585,7 @@ export class StudyWorkflow {
         if (["complete", "complete_with_failures"].includes(bundle.execution_status)) deep.phase = "decision";
       }
       await this.saveRun(run); await this.event(run, "report_generated", run.state.report);
-      return this.result(run, { report_path: formats.includes("markdown") ? path : undefined, markdown_source_path: path, pdf_path: pdf.ok && !pdf.skipped ? pdfPath : undefined, report_status: run.state.report.status, pdf_export: pdf, evidence_path: evidencePath, partial: bundle.partial, coverage: bundle.coverage });
+      return this.result(run, { report_path: formats.includes("markdown") ? path : undefined, markdown_source_path: path, pdf_path: pdf.ok && !pdf.skipped ? pdfPath : undefined, report_status: run.state.report.status, pdf_export: pdf, evidence_path: evidencePath, partial: bundle.partial, coverage: coverageForPrompt(bundle.coverage) });
     });
   }
 
@@ -635,7 +651,7 @@ export class StudyWorkflow {
   async researchStatus(run: WorkflowRunContext): Promise<Json> {
     const state = deepState(run);
     if (!state) return this.result(run, {});
-    const evidence = existsSync(this.graphPath(run)) ? await this.evidence(run) : undefined;
+    const evidence = existsSync(this.graphPath(run)) ? await this.agentEvidence(run) : undefined;
     return this.result(run, { report: run.state.report, execution_status: evidence?.execution_status, coverage: evidence?.coverage,
       plan_paths: currentRound(state).plan_paths, invalidated_outputs: state.invalidated_outputs,
       ...(state.phase === "decision" ? { decision_context: { report: currentRound(state).report, evidence, instructions: "Read the current report and relevant execution/validation evidence. Record continue with a concrete useful next_focus, or finish with the actual reason. Failed computation is not a negative finding. Do not extend the user's scope or seek statistical significance through repeated analyses." } } : {}) });
