@@ -1,18 +1,10 @@
 # SeekBrain examples
 
-Choose one of six neuroscience analyses. **Examples 01–03 include all the data you need.** Start with [01](01_Structural_Connectivity_Analysis/) to group zebrafish brain regions by their structural connections.
-
 ## Quick start
 
-1. [Install and configure SeekBrain](../README.md), then clone or download the repository. On Linux and macOS, you can also use `~/.local/share/seekbrain/install/current/app/examples/` if it contains the six numbered folders.
-2. For **04–06**, [prepare the inputs](#choose-an-example) first. Open the numbered folder in the SeekBrain web interface or run `seekbrain` from that folder in a terminal.
-3. Send the following message in the chat.
-
-```text
-Process query.md
-```
-
-SeekBrain reads the analysis instructions in `query.md` and the data description in `source_data/dataset_meta.json`. Open `report.md` after the run to review the figures, methods, and interpretation.
+1. [Install and configure SeekBrain](../README.md).
+2. [Choose an example](#choose-an-example) and download the data if needed.
+3. Open the example folder in SeekBrain and send `Process query.md` in the chat.
 
 ## Choose an example
 
