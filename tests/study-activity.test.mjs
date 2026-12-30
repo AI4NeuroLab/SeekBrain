@@ -65,19 +65,23 @@ test("safe labels, grouping, failed attempts and Ctrl+O", () => {
   assert.doesNotMatch(full, /PRIVATE/);
 });
 
-test("Web progress keeps every recipe name, including repeats outside the recent rows", () => {
+test("Web progress lists recipes separately within the usual five recent rows", () => {
   const activity = new StudyActivity(project, undefined, () => {});
   const emit = activity.observe("Plan");
   const longName = "ns_multi-" + "x".repeat(96);
-  const names = [longName, "ns_other", "ns_other"];
+  const names = [longName, "ns_a", "ns_b", "ns_other", "ns_other"];
   for (const name of names) call(emit, "read", { path: `/recipes/${name}/SKILL.md` });
-  for (let i = 0; i < 6; i++) call(emit, "write", { path: `file${i}` });
+  for (let i = 0; i < 5; i++) call(emit, "write", { path: `file${i}` });
   const stage = activity.finish("complete").stages[0];
-  const { visible, omitted } = actionRows(stage, false, { keepRecipes: true });
-  assert.deepEqual(visible.slice(0, 3).map(row => row.action.target), names);
-  assert.ok(visible.every(row => row.count === 1));
-  assert.equal(omitted, 1);
-  assert.equal(actionRows(stage, false).omitted, 4);
+  const options = { keepRecipes: true };
+  for (let i = 0; i <= 5; i++) {
+    const count = 5 + i;
+    const { visible, omitted } = actionRows({ ...stage, count, actions: stage.actions.slice(0, count) }, false, options);
+    assert.equal(visible.length, 5);
+    assert.equal(omitted, i);
+    assert.deepEqual(visible.filter(row => row.action.kind === "recipe").map(row => row.action.target), names.slice(i));
+  }
+  assert.equal(actionRows(stage, true, options).visible.length, 10);
 });
 
 test("validation, retry, reuse and cancellation retain completed work independently", () => {
