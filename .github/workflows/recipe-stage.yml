@@ -1,18 +1,47 @@
-name: Prepare v0.1.6 Web-only refresh
+name: Complete v0.1.6 Web refresh with macOS 26
 on:
   push:
-    branches: [ci/recipe-pack-016]
+    branches: [ci/recipe-mac-016]
 permissions:
   contents: read
   actions: read
 jobs:
+  web:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 92e09374e6d22d525ec6c409a0da9d5de3cbe9c8
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.22.1'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+      - run: npm ci --include=optional --no-audit --no-fund
+      - run: npm --prefix web ci --no-audit --no-fund
+      - run: node --test tests/study-activity.test.mjs
+      - run: node --test components/MessageView.test.mjs
+        working-directory: web
+      - run: npm run web:build
+      - run: npm pack --ignore-scripts --silent
+      - uses: actions/upload-artifact@v6
+        with:
+          name: web-darwin-arm64
+          path: seekbrain-0.1.6.tgz
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
   package:
+    needs: web
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        target: [linux-x64, linux-arm64, darwin-arm64, darwin-x64, win32-x64]
+        target: [darwin-arm64]
     env:
       TARGET: ${{ matrix.target }}
     steps:
@@ -25,23 +54,9 @@ jobs:
           run-id: 52686141007
           name: seekbrain-${{ matrix.target }}
           path: previous
-      - name: Wait for corresponding native build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          api="repos/$GITHUB_REPOSITORY/actions/runs/52694031455"
-          test "$(gh api "$api" --jq .head_sha)" = "207228e697030bf59358a3aa961f43af51e4fd7f"
-          for i in {1..100}; do
-            if gh api "$api/artifacts" --jq '.artifacts[].name' | grep -Fxq "web-$TARGET"; then exit 0; fi
-            if [[ "$(gh api "$api" --jq .status)" == completed ]]; then break; fi
-            sleep 10
-          done
-          exit 1
       - uses: actions/download-artifact@v7
         with:
-          github-token: ${{ github.token }}
-          run-id: 52694031455
-          name: web-${{ matrix.target }}
+          name: web-darwin-arm64
       - run: python3 -u .github/recipe-ci/refresh.py
       - uses: actions/upload-artifact@v6
         with:
@@ -62,7 +77,13 @@ jobs:
           node-version: '24.22.1'
       - uses: actions/download-artifact@v7
         with:
-          pattern: refresh-*
+          name: refresh-darwin-arm64
+          path: releases/ci
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52694257643
+          pattern: refresh-!(darwin-arm64)
           path: releases/ci
           merge-multiple: true
       - run: |
