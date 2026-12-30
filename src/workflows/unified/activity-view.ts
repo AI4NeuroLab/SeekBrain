@@ -84,7 +84,6 @@ export function actionRows(stage: Stage, full: boolean, { keepRecipes = false } 
         (nouns[action.kind] || action.target === last.action.target)) last.count++;
     else rows.push({ action, count: 1 });
   }
-  const visible = full ? rows : rows.filter((row, i) =>
-    i >= rows.length - 5 || row.action.status === "running" || (keepRecipes && row.action.kind === "recipe"));
+  const visible = full ? rows : rows.filter((row, i) => i >= rows.length - 5 || row.action.status === "running");
   return { visible, omitted: stage.count - visible.reduce((n, row) => n + row.count, 0) };
 }
