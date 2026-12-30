@@ -8,6 +8,35 @@ const leaf = (path: unknown, limit?: number) => typeof path === "string" ? clean
 // Only extract safe labels. Never forward script bodies, query strings, tool output or credentials.
 function commandLabel(command: unknown) {
   const line = typeof command === "string" ? command.split("\n", 1)[0].trim().replace(/^pwd\s*;\s*/, "") : "";
+  if (!line.includes("&&")) return simpleCommandLabel(line);
+
+  // Only split simple AND lists. Never treat quoted text or nested shell syntax as commands.
+  const labels: string[] = [];
+  let quote = "", start = 0;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === "\\" && quote !== "'") { i++; continue; }
+    if (quote) {
+      if (c === quote) quote = "";
+      else if (quote === '"' && (c === "`" || c === "$" && "({".includes(line[i + 1]))) return simpleCommandLabel(line);
+      continue;
+    }
+    if (c === "'" || c === '"') { quote = c; continue; }
+    if (c === "#" && (i === start || /[\s&<>]/.test(line[i - 1]))) break;
+    if ("`(){};|".includes(c) || line.startsWith("[[", i) || line.startsWith("$'", i)) return simpleCommandLabel(line);
+    if (!line.startsWith("&&", i)) continue;
+    const part = line.slice(start, i).trim();
+    if (!part || line[i + 2] === "&") return simpleCommandLabel(line);
+    labels.push(simpleCommandLabel(part));
+    start = i + 2;
+    i++;
+  }
+  const last = line.slice(start).trim();
+  if (quote || !last || last.startsWith("#")) return simpleCommandLabel(line);
+  return [...labels, simpleCommandLabel(last)].join(" && ");
+}
+
+function simpleCommandLabel(line: string) {
   const python = /^(?:"?\$SEEKBRAIN_PYTHON"?|(?:[\w./-]+\/)?python(?:3(?:\.\d+)?)?)(?:\s+|$)(.*)$/.exec(line);
   if (python) {
     const script = /^["']?([\w./-]+\.py)(?:["']?\s|["']?$)/.exec(python[1]);

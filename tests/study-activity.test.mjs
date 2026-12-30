@@ -65,6 +65,53 @@ test("safe labels, grouping, failed attempts and Ctrl+O", () => {
   assert.doesNotMatch(full, /PRIVATE/);
 });
 
+test("Bash AND lists keep one action and summarize each command without exposing arguments", () => {
+  const cases = [
+    ["cd /PRIVATE && python scripts/analysis.py --token PRIVATE", "cd … && python analysis.py"],
+    ["cd /PRIVATE&&python3 analysis.py", "cd … && python analysis.py"],
+    ['pwd; cd "a && PRIVATE" && "$SEEKBRAIN_PYTHON" "src/fit.py" --key PRIVATE', "cd … && python fit.py"],
+    ["cd 'a && PRIVATE' && ls -a && python3.12 /PRIVATE/plot.py", "cd … && ls … && python plot.py"],
+    ['echo "a && PRIVATE"', "echo …"],
+    ["echo 'a && PRIVATE'", "echo …"],
+    ['echo "a \\" && PRIVATE" && pwd', "echo … && pwd"],
+    ["echo a\\&\\&PRIVATE && pwd", "echo … && pwd"],
+    ["echo ok # && PRIVATE", "echo …"],
+    ["echo ok &&# comment && PRIVATE", "echo …"],
+    ['echo "$(pwd && PRIVATE)"', "echo …"],
+    ["echo $(pwd && PRIVATE)", "echo …"],
+    ["echo `pwd && PRIVATE`", "echo …"],
+    ["echo 'unclosed && PRIVATE", "echo …"],
+    ["cd /PRIVATE &&", "cd …"],
+    ["cd /PRIVATE && python - <<'PY'\nPRIVATE && PRIVATE\nPY", "cd … && Python"],
+    ['python -c "a && PRIVATE" && pwd', "Python && pwd"],
+    ["python /PRIVATE/analysis.py --token PRIVATE", "python analysis.py"],
+    ["cd /PRIVATE", "cd …"],
+  ];
+  for (const [command, label] of cases) {
+    const activity = new StudyActivity(project, undefined, () => {});
+    call(activity.observe("Analysis"), "bash", { command });
+    const stage = activity.finish("complete").stages[0];
+    assert.equal(stage.count, 1);
+    assert.equal(describe(stage.actions[0]), "Ran " + label, command);
+    assert.doesNotMatch(JSON.stringify(stage.actions), /PRIVATE/);
+  }
+});
+
+test("one Bash AND list keeps the original running and failed status", async () => {
+  const snapshots = [];
+  const activity = new StudyActivity(project, undefined, view => snapshots.push(view));
+  const emit = activity.observe("Analysis");
+  const args = { command: "cd /PRIVATE && python analysis.py --token PRIVATE" };
+  emit({ type: "tool_execution_start", toolCallId: "id", toolName: "bash", args });
+  await delay(130);
+  assert.equal(describe(snapshots.at(-1).stages[0].actions[0]), "Running cd … && python analysis.py…");
+  emit({ type: "tool_execution_end", toolCallId: "id", toolName: "bash", isError: true });
+  const stage = activity.finish("failed").stages[0];
+  assert.equal(stage.count, 1);
+  assert.equal(describe(stage.actions[0]), "Ran cd … && python analysis.py · failed");
+  assert.doesNotMatch(JSON.stringify(snapshots), /PRIVATE/);
+});
+
 test("Web progress lists recipes separately within the usual five recent rows", () => {
   const activity = new StudyActivity(project, undefined, () => {});
   const emit = activity.observe("Plan");
