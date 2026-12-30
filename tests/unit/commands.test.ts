@@ -13,7 +13,7 @@ function commandApi() {
     api: {
       registerCommand(name: string, command: any) { commands.set(name, command); },
       sendMessage(message: any) { messages.push(message); },
-      getAllTools: () => [{ name: "seekbrain_plan_generate" }, { name: "seekbrain_research_start" }],
+      getAllTools: () => [{ name: "seekbrain_plan_generate" }, { name: "seekbrain_study_run" }],
       getActiveTools: () => ["seekbrain_plan_generate"],
     },
   };
@@ -41,7 +41,7 @@ describe("Pi slash commands", () => {
     await item.commands.get("seekbrain-tools").handler();
     expect(invalidated).toBe(true);
     expect(JSON.parse(item.messages[0].content)).toMatchObject({ reloaded: true, workflow: { seekbrain: { deep_research: { max_rounds: 3 } } } });
-    expect(JSON.parse(item.messages[1].content)).toMatchObject({ has_seekbrain_plan_generate: true, active_seekbrain_research_start: false });
+    expect(JSON.parse(item.messages[1].content)).toMatchObject({ has_seekbrain_plan_generate: true, active_seekbrain_study_run: false });
   });
 
   it("renders stored research in headless show mode", async () => {

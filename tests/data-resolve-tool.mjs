@@ -106,24 +106,10 @@ try {
   assert.equal(resolved.details.metadata.schema_version, 7);
   assert.equal(resolved.details.metadata_path, identity.metadataPath);
 
-  const startTool = tools.find((tool) => tool.name === "seekbrain_research_start");
-  const started = await startTool.execute(
-    "start-with-resolved-data",
-    {
-      project_dir: join(root, "research"),
-      metadata_json_path: resolved.details.metadata_path,
-    },
-    new AbortController().signal,
-    () => {},
-    { cwd: root, hasUI: false, sessionManager: { getBranch: () => [{ type: "message", id: "request", message: { role: "user", content: "test" } }] } },
-  );
-  assert.equal(started.details.metadata_json_path, identity.metadataPath);
-  assert.equal(started.details.dataset_meta_snapshot_path, undefined);
-  const canonical = JSON.parse(await readFile(started.details.metadata_json_path, "utf8"));
+  const studyTool = tools.find(tool => tool.name === "seekbrain_study_run");
+  assert.deepEqual(Object.keys(studyTool.parameters.properties), ["project_dir"]);
+  const canonical = JSON.parse(await readFile(resolved.details.metadata_path, "utf8"));
   assert.equal(canonical.schema_version, 7);
-  const state = JSON.parse(await readFile(started.details.state_path, "utf8"));
-  assert.equal(state.data_info, undefined);
-  assert.equal(state.metadata_json_path, identity.metadataPath);
 } finally {
   if (previousCache === undefined) delete process.env.SEEKBRAIN_DATASET_CACHE_ROOT;
   else process.env.SEEKBRAIN_DATASET_CACHE_ROOT = previousCache;

@@ -42,6 +42,9 @@ export class StudyWorkflow {
 
   private root(run: WorkflowRunContext): string { return run.state.project_dir; }
   private statePath(root: string): string { return join(root, ".seekbrain", "state.json"); }
+  hasProject(cwd: string, projectPath = "."): boolean {
+    return existsSync(this.statePath(resolve(cwd, projectPath)));
+  }
   private graphPath(run: WorkflowRunContext): string { return join(run.runDir, "tasks.json"); }
   private taskPath(run: WorkflowRunContext, id: string): string { return join(run.runDir, "tasks", id, "state.json"); }
   private async saveRun(run: WorkflowRunContext): Promise<void> {

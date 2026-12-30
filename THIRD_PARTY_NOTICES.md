@@ -65,11 +65,19 @@ distribution also retains Node's license and third-party notices in
 
 ## Example datasets
 
-See [Data licenses and attribution](examples/README.md#data-licenses-and-attribution)
+The installer includes example 03. See [Data licenses and attribution](https://github.com/AI4NeuroLab/SeekBrain/tree/main/examples#data-licenses-and-attribution)
 for the included subsets, metadata changes, and data licenses. SeekBrain's MIT
 license applies to the software.
 
-### 01 · Zebrafish structural connectivity
+### 02 · Zebrafish head direction coding
+
+Ryosuke Tanaka and Ruben Portugues, *Dataset for "Plastic landmark anchoring
+in zebrafish compass neurons"*, [Zenodo](https://doi.org/10.5281/zenodo.17233579),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The example includes
+one recording with the experimenter name and local paths omitted from the
+behavioral metadata.
+
+### 03 · Zebrafish structural connectivity
 
 Antoine Légaré, Mado Lemieux, Vincent Boily, Sandrine Poulin, Arthur Légaré,
 Patrick Desrosiers, and Paul De Koninck, “Structural and genetic determinants
@@ -83,15 +91,7 @@ Dataset: https://doi.org/10.5683/SP3/IIVGOB
 
 Associated code: https://github.com/pdesrosiers/Legare-zebrafish-brain-networks
 
-### 02 · Zebrafish head direction coding
-
-Ryosuke Tanaka and Ruben Portugues, *Dataset for "Plastic landmark anchoring
-in zebrafish compass neurons"*, [Zenodo](https://doi.org/10.5281/zenodo.17233579),
-[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The example includes
-one recording with the experimenter name and local paths omitted from the
-behavioral metadata.
-
-### 03 · Macaque premotor cortex recordings
+### 04 · Macaque premotor cortex recordings
 
 Mikhail Genkin, Krishna V. Shenoy, Chandramouli Chandrasekaran, and Tatiana A. Engel,
 “The dynamics and geometry of choice in the premotor cortex,” *Nature* (2025).

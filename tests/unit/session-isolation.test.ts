@@ -44,9 +44,11 @@ describe("sessions sharing the cached SeekBrain extension factory", () => {
       expect(getModeController(two.pi).mode).toBe("research");
       expect(getModeController(one.pi).webSearchEnabled).toBe(false);
       expect(getModeController(two.pi).webSearchEnabled).toBe(true);
-      const started = await one.tools.get("seekbrain_research_start").execute("a", { project_dir: "study-a" }, undefined, undefined, one.ctx);
+      await mkdir(join(a, "study-a"));
+      await writeFile(join(a, "study-a/plan.md"), "Existing analysis plan");
+      const started = await one.tools.get("seekbrain_plan_generate").execute("a", { project_path: "study-a", action: "reuse" }, undefined, undefined, one.ctx);
       expect(started.details.project_dir).toBe(join(a, "study-a"));
-      await one.fire("tool_execution_end", { toolName: "seekbrain_research_start", result: started });
+      await one.fire("tool_execution_end", { toolName: "seekbrain_plan_generate", result: started });
       const status = await two.tools.get("seekbrain_system_check").execute("b", {}, undefined, undefined, two.ctx);
       const same = await sameProject.tools.get("seekbrain_system_check").execute("c", {}, undefined, undefined, sameProject.ctx);
       expect(status.details.run_count).toBe(0); expect(same.details.run_count).toBe(0);

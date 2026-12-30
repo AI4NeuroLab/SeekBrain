@@ -12,7 +12,7 @@ import { ReportFormatOverrideSchema } from "../../../workflows/unified/contracts
 import type { StudyWorkflow } from "../../../workflows/unified/study-workflow.ts";
 import type { Json, SeekBrainToolDefinition } from "../runtime-types.ts";
 
-export function createUnifiedStudyTools(deps: { workflow: StudyWorkflow; setActiveRunDir(path: string): void; getMode?(): string; getProjectPath?(): string | undefined; deepResearchMaxRounds?(): Promise<number>; content(details: Json): any }): SeekBrainToolDefinition[] {
+export function createUnifiedStudyTools(deps: { workflow: StudyWorkflow; setActiveRunDir(path: string): void; getMode?(): string; getProjectPath?(): string | undefined; selectProject?(path: string): void; deepResearchMaxRounds?(): Promise<number>; content(details: Json): any }): SeekBrainToolDefinition[] {
   const content = (result: Json) => {
     if (deps.getMode?.() === "plan" && result.next_tool && !["seekbrain_plan_generate", "seekbrain_run_resume"].includes(result.next_tool)) result = { ...result, next_tool: undefined, awaiting_input: true };
     return deps.content(result.graph ? { ...result,
@@ -25,10 +25,22 @@ export function createUnifiedStudyTools(deps: { workflow: StudyWorkflow; setActi
     if (deps.getMode?.() === "deep-research") await deps.workflow.enableDeepResearch(run, await deps.deepResearchMaxRounds?.());
     deps.setActiveRunDir(run.runDir); return run;
   };
-  async function track(params: Json, ctx: Json, signal: AbortSignal | undefined,
+  const openProject = async (cwd: string, path: string | undefined, userRequest: ReturnType<typeof userRequestFromSession>) => {
+    const mode = deps.getMode?.();
+    const projectPath = path || deps.getProjectPath?.() || (mode === "plan" || deps.workflow.hasProject(cwd) ? cwd : undefined);
+    const started = await deps.workflow.start({
+      cwd, projectPath, request: userRequest.text, userRequest, mode,
+      defaultMaxRounds: mode === "deep-research" ? await deps.deepResearchMaxRounds?.() : undefined,
+    });
+    const run = await deps.workflow.resolve(cwd, { runId: started.run_id, mode });
+    deps.setActiveRunDir(run.runDir);
+    // Persist the selection before the first agent runs so interruptions can be resumed.
+    deps.selectProject?.(run.state.project_dir);
+    return run;
+  };
+  async function track(run: WorkflowRunContext, signal: AbortSignal | undefined,
     update: Parameters<SeekBrainToolDefinition["execute"]>[3], phase: Phase | "Study",
     invoke: (run: WorkflowRunContext) => Promise<Json>) {
-    const run = await resolve(params, ctx);
     const activity = new StudyActivity(run.state.project_dir, run.state.deep_research?.round, study =>
       update?.({ content: [], details: { progress: true, study } }));
     activity.start(phase === "Study" ? "Plan" : phase);
@@ -46,39 +58,45 @@ export function createUnifiedStudyTools(deps: { workflow: StudyWorkflow; setActi
     }
   }
   const tools = [
-    defineTool({ name: "seekbrain_research_start", label: "Start Study", description: "Create or resume one Plan → Code → Report project. The runtime reads the actual user request from the session. Honor its output directory and extract supplied dataset/reference/format-reference paths. project_dir is optional; never append a suffix or create an extra project wrapper.",
-      parameters: Type.Object({ project_dir: Type.Optional(Type.String()),
-        dataset_paths: Type.Optional(Type.Array(Type.String())), reference_paths: Type.Optional(Type.Array(Type.String())),
-        metadata_json_path: Type.Optional(Type.String()), extra_path_info: Type.Optional(Type.String()),
-        max_rounds: Type.Optional(Type.Integer({ minimum: 1, description: "Deep Research only: an explicit user-requested round limit, including the first round. Otherwise use configuration (default 3)." })) }, { additionalProperties: false }),
-      async execute(_id, params, _signal, _update, ctx) {
-        const userRequest = userRequestFromSession(ctx);
-        const result = await deps.workflow.start({ cwd: ctx.cwd, projectPath: params.project_dir || (deps.getMode?.() === "plan" ? ctx.cwd : undefined), request: userRequest.text, userRequest,
-          datasetPaths: params.dataset_paths, referencePaths: params.reference_paths, metadataPath: params.metadata_json_path, extraPathInfo: params.extra_path_info, mode: deps.getMode?.(),
-          maxRounds: deps.getMode?.() === "deep-research" ? params.max_rounds : undefined,
-          defaultMaxRounds: deps.getMode?.() === "deep-research" ? await deps.deepResearchMaxRounds?.() : undefined });
-        const run = await deps.workflow.resolve(ctx.cwd, { runId: result.run_id }); deps.setActiveRunDir(run.runDir);
-        return content(result);
-      } }),
-    defineTool({ name: "seekbrain_plan_generate", label: "Scientific Plan", description: "Explore data, supplied references and literature/method tools; write a scientific plan files in requested Markdown, JSON or text formats. The runtime supplies the user request and conversation. No task graph or execution contract at this stage.", parameters: Type.Object({ ...target, action: Type.Optional(Type.Union([Type.Literal("create"), Type.Literal("revise"), Type.Literal("reuse")])), output_paths: Type.Optional(Type.Array(Type.String(), { minItems: 1 })), source_paths: Type.Optional(Type.Array(Type.String())) }, { additionalProperties: false }),
-      async execute(_id, params, signal, _update, ctx) { return track(params, ctx, signal, _update, "Plan", run => deps.workflow.plan(run, signal, { action: params.action, output_paths: params.output_paths, source_paths: params.source_paths, userRequest: userRequestFromSession(ctx) })); } }),
-    defineTool({ name: "seekbrain_study_run", label: "Plan → Code → Report", description: "Carry out a complete requested study with an independent SeekBrain Plan agent, native Pi Code and the existing Report Agent. The program sequences these stages; no Formulation agent is called. Reuses completed files and resumes the existing project. For planning-only use seekbrain_plan_generate instead.", parameters: Type.Object(target),
+    defineTool({ name: "seekbrain_study_run", label: "Plan → Code → Report",
+      description: "Conduct a complete scientific study based on the user's research request, including data exploration, analysis planning, code implementation and execution, optional scientific validation, and report generation. Use this tool when the user requests a scientific data analysis, including tasks described in a provided file.",
+      parameters: Type.Object({
+        project_dir: Type.Optional(Type.String({ description: "New or existing project directory. Honor the user's output directory exactly. Omit to use the current project or create a default study directory." })),
+      }, { additionalProperties: false }),
       async execute(_id, params, signal, update, ctx) {
-        return track(params, ctx, signal, update, "Study", run =>
-          runDirectPipeline(deps.workflow, run, { signal, userRequest: userRequestFromSession(ctx) }));
+        signal?.throwIfAborted();
+        const userRequest = userRequestFromSession(ctx);
+        const run = await openProject(ctx.cwd, params.project_dir, userRequest);
+        return track(run, signal, update, "Study", run =>
+          runDirectPipeline(deps.workflow, run, { signal, userRequest }));
+      } }),
+    defineTool({ name: "seekbrain_plan_generate", label: "Scientific Plan",
+      description: "Create or revise scientific plans from the user request and conversation. Opens the project if needed. Stops after planning.",
+      parameters: Type.Object({ ...target, action: Type.Optional(Type.Union([Type.Literal("create"), Type.Literal("revise"), Type.Literal("reuse")])), output_paths: Type.Optional(Type.Array(Type.String(), { minItems: 1 })), source_paths: Type.Optional(Type.Array(Type.String(), { description: "Paths to existing analysis plans to use as a starting point. Omit for a new plan based on data files alone." })) }, { additionalProperties: false }),
+      async execute(_id, params, signal, update, ctx) {
+        signal?.throwIfAborted();
+        const userRequest = userRequestFromSession(ctx);
+        const path = params.project_path || deps.getProjectPath?.();
+        // Planning in a completed Deep Research project must not start a new round.
+        const run = params.run_id || deps.workflow.hasProject(ctx.cwd, path)
+          ? await resolve(params, ctx)
+          : await openProject(ctx.cwd, path, userRequest);
+        return track(run, signal, update, "Plan", run => deps.workflow.plan(run, signal, {
+          action: params.action, output_paths: params.output_paths, source_paths: params.source_paths, userRequest,
+        }));
       } }),
     defineTool({ name: "seekbrain_execution_run", label: "Execute Study", description: "Run native Pi Code directly from the selected plan; preserve actual file outputs and resume interrupted work. Optional scientific validation follows the configured setting.", parameters: Type.Object({ ...target, concurrency: Type.Optional(Type.Integer({ minimum: 1, maximum: 16 })) }),
-      async execute(_id, params, signal, _update, ctx) { return track(params, ctx, signal, _update, "Analysis", run => deps.workflow.execute(run, params.concurrency ?? 2, signal, undefined, userRequestFromSession(ctx))); } }),
+      async execute(_id, params, signal, _update, ctx) { return track(await resolve(params, ctx), signal, _update, "Analysis", run => deps.workflow.execute(run, params.concurrency ?? 2, signal, undefined, userRequestFromSession(ctx))); } }),
     defineTool({ name: "seekbrain_report_evidence_compile", label: "Collect Evidence", description: "Collect currently usable reviewed outputs, including partial results, and separately describe unreviewed, failed and incomplete work. Does not wait for every task to succeed.", parameters: Type.Object(target),
       async execute(_id, params, _signal, _update, ctx) { return content(await deps.workflow.agentEvidence(await resolve(params, ctx))); } }),
-    defineTool({ name: "seekbrain_report_generate", label: "Scientific Report", description: "Read current validated statistics, images, methods and plan; use relevant textbook skills and literature to form the study conclusions and produce the requested Markdown/PDF files. Honor report_path, pdf_path and output_formats; default to report.md and report.pdf only when no names were requested. PDF generation follows the configured switch and CLI override; when disabled, Markdown alone completes the report. Partial execution is allowed. Extract any explicit user format overrides into report_format; otherwise follow the short task-report structure supplied to the Report Agent.", parameters: Type.Object({ ...target, report_goal: Type.Optional(Type.String()), report_format: Type.Optional(ReportFormatOverrideSchema), report_path: Type.Optional(Type.String()), pdf_path: Type.Optional(Type.String()), output_formats: Type.Optional(Type.Array(Type.Union([Type.Literal("markdown"), Type.Literal("pdf")]), { minItems: 1 })) }),
-      async execute(_id, params, signal, _update, ctx) { return track(params, ctx, signal, _update, "Report", run => deps.workflow.report(run, params.report_goal, signal, params.report_format, params, userRequestFromSession(ctx))); } }),
+    defineTool({ name: "seekbrain_report_generate", label: "Scientific Report", description: "Generate or revise a scientific research report from existing SeekBrain study results without rerunning the analysis. Support Markdown and PDF output and follow the user's requested report format and file paths.", parameters: Type.Object({ ...target, report_goal: Type.Optional(Type.String()), report_format: Type.Optional(ReportFormatOverrideSchema), report_path: Type.Optional(Type.String()), pdf_path: Type.Optional(Type.String()), output_formats: Type.Optional(Type.Array(Type.Union([Type.Literal("markdown"), Type.Literal("pdf")]), { minItems: 1 })) }),
+      async execute(_id, params, signal, _update, ctx) { return track(await resolve(params, ctx), signal, _update, "Report", run => deps.workflow.report(run, params.report_goal, signal, params.report_format, params, userRequestFromSession(ctx))); } }),
     defineTool({ name: "seekbrain_research_decide", label: "Research Decision", description: "Deep Research only. After reading the current round report and relevant execution/validation evidence, record whether to continue with useful focused work or finish. Pass the current round number for safe retries. A continuation needs next_focus, an agent proposal rather than a new user requirement. Optional invalidate_paths withdraws specifically identified erroneous outputs. Completion exports the retained report PDF without calling Report again; resume failed export with the returned next_parameters.",
       parameters: Type.Object({ ...target, round: Type.Integer({ minimum: 1 }), action: Type.Union([Type.Literal("continue"), Type.Literal("finish")]), reason: Type.String({ minLength: 1 }),
         next_focus: Type.Optional(Type.String({ minLength: 1 })), invalidate_paths: Type.Optional(Type.Array(Type.String())) }, { additionalProperties: false }),
       async execute(_id, params, signal, _update, ctx) {
         if (deps.getMode?.() !== "deep-research") throw new Error("Research decisions are available only in Deep Research mode");
-        return track(params, ctx, signal, _update, "Decision", run => deps.workflow.decide(run, { round: params.round, action: params.action, reason: params.reason, next_focus: params.next_focus, invalidate_paths: params.invalidate_paths }, signal));
+        return track(await resolve(params, ctx), signal, _update, "Decision", run => deps.workflow.decide(run, { round: params.round, action: params.action, reason: params.reason, next_focus: params.next_focus, invalidate_paths: params.invalidate_paths }, signal));
       } }),
     defineTool({ name: "seekbrain_run_resume", label: "Resume Study", description: "Load an existing seekbrain-014 project and report its plan, execution coverage and next stage, without starting another route.", parameters: Type.Object(target),
       async execute(_id, params, _signal, _update, ctx) {
@@ -95,7 +113,5 @@ export function createUnifiedStudyTools(deps: { workflow: StudyWorkflow; setActi
           next_tool: reportDone ? undefined : !hasPlan ? "seekbrain_plan_generate" : !hasGraph ? "seekbrain_execution_run" : evidence?.execution_status === "complete" || evidence?.execution_status === "complete_with_failures" ? "seekbrain_report_generate" : "seekbrain_execution_run" });
       } }),
   ];
-  return tools.map(tool => tool.name === "seekbrain_research_start"
-    ? tool
-    : { ...tool, renderResult: renderSeekBrainResult(tool.name), ...studyRenderers(tool.name) });
+  return tools.map(tool => ({ ...tool, renderResult: renderSeekBrainResult(tool.name), ...studyRenderers(tool.name) }));
 }

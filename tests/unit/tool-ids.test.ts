@@ -10,12 +10,12 @@ describe("SeekBrain tool ID migration", () => {
 
   it("migrates persisted next-tool references without changing unrelated state", () => {
     expect(migrateLegacyToolReferences({
-      next_tool: "neuro_plan",
+      next_tool: "neuro_code",
       next_step: { tool: "neuro_refine_image", args: { run_id: "run-1" } },
       history: [{ tool: "resolve_targeted_skill" }],
       note: "neuro_code is historical prose",
     })).toEqual({
-      next_tool: "seekbrain_formulation_generate",
+      next_tool: "seekbrain_code_execute",
       next_step: { tool: "seekbrain_figure_refine", args: { run_id: "run-1" } },
       history: [{ tool: "seekbrain_recipe_retrieve" }],
       note: "neuro_code is historical prose",

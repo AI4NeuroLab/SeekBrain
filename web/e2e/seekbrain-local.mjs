@@ -19,7 +19,7 @@ const mock = createServer(async (req, res) => {
   observed.push({ key: req.headers.authorization, messages: body.messages });
   const last = body.messages.at(-1);
   const create = last?.role === "user" && JSON.stringify(last.content).includes("创建测试研究");
-  const planning = body.tools?.some(tool => tool.function?.name === "finalize_scientific_plan");
+  const planning = body.tools?.some(tool => tool.function?.name === "finish_plan");
   res.writeHead(200, { "content-type": "text/event-stream" });
   const send = (delta, finish_reason = null) => res.write(`data: ${JSON.stringify({ id: "local-validation", object: "chat.completion.chunk", created: Math.floor(Date.now() / 1000), model: "web-test", choices: [{ index: 0, delta, finish_reason }] })}\n\n`);
   send({ role: "assistant" });
@@ -28,13 +28,8 @@ const mock = createServer(async (req, res) => {
     send({}, "tool_calls");
   };
   if (planning) {
-    const written = body.messages.some(message => message.role === "tool" && message.tool_call_id === "write-plan");
-    if (written) call("finish-plan", "finalize_scientific_plan", { plan_path: join(output, "plan.md") });
-    else call("write-plan", "write", { path: join(output, "plan.md"), content: "# Local WebUI validation plan\n\nThis plan comes from a local test fixture, not a scientific finding.\n" });
+    call("finish-plan", "finish_plan", { markdown: "# Local WebUI validation plan\n\nThis plan comes from a local test fixture.\n" });
   } else if (create) {
-    send({ tool_calls: [{ index: 0, id: "start-study", type: "function", function: { name: "seekbrain_research_start", arguments: JSON.stringify({ project_dir: output }) } }] });
-    send({}, "tool_calls");
-  } else if (last?.role === "tool" && last.tool_call_id === "start-study") {
     call("plan-study", "seekbrain_plan_generate", { project_path: output, action: "create" });
   } else {
     send({ content: "SeekBrain 网页测试：" });
@@ -102,7 +97,7 @@ try {
   await page.screenshot({ path: join(root, "webui-preview.png"), fullPage: true });
   console.log("Browser renders chat, switches all four modes, and restores the mode after reload.");
   const study = await session("a");
-  await api(`/api/agent/${study}`, { type: "prompt", message: "创建测试研究，只创建工作目录，不执行分析。" }); await idle(study);
+  await api(`/api/agent/${study}`, { type: "prompt", message: "创建测试研究，只生成计划，不执行分析。" }); await idle(study);
   const state = JSON.parse(await readFile(join(output, ".seekbrain/state.json"), "utf8"));
   assert.equal(state.flow_version, "0.1.4");
   assert.match(await readFile(join(output, "plan.md"), "utf8"), /local test fixture/);

@@ -80,22 +80,17 @@ try {
   assert.deepEqual(loader.getSkills().diagnostics, []);
   const exampleRecipe = join(installedRecipes, "Single-modality", "Dynamics Modality", "ns_ana-zebrafish-ca-pearson-fc_matrix");
   await access(join(exampleRecipe, "scripts", "reference_implementation.py"));
-  await access(join(examples, "README.md"));
-  const exampleNames = (await readdir(examples)).filter(name => /^0[1-6]_/.test(name)).sort();
-  assert.deepEqual(exampleNames.map(name => name.slice(0, 2)), ["01", "02", "03", "04", "05", "06"]);
-  for (const name of exampleNames) {
-    const projectDir = join(examples, name);
-    const dataDir = join(projectDir, "source_data");
-    const query = await readFile(join(projectDir, "query.md"), "utf8");
-    assert(query.includes("./source_data/dataset_meta.json"));
-    const metadata = JSON.parse(await readFile(join(dataDir, "dataset_meta.json"), "utf8"));
-    assert(Object.keys(metadata.files).length > 0);
-    if (name.slice(0, 2) <= "03") {
-      for (const path of Object.keys(metadata.files)) await access(join(dataDir, path));
-    } else {
-      assert.deepEqual(await readdir(dataDir), ["dataset_meta.json"]);
-    }
-  }
+  await access(join(installedPackage, "docs", "seekbrain.md"));
+  const exampleName = "03_Structural_Connectivity_Analysis";
+  assert.deepEqual(await readdir(examples), [exampleName]);
+  const projectDir = join(examples, exampleName);
+  const dataDir = join(projectDir, "source_data");
+  const query = await readFile(join(projectDir, "query.md"), "utf8");
+  assert(query.includes("./source_data/dataset_meta.json"));
+  const metadata = JSON.parse(await readFile(join(dataDir, "dataset_meta.json"), "utf8"));
+  assert(!metadata.paper);
+  assert(Object.keys(metadata.files).length > 0);
+  for (const path of Object.keys(metadata.files)) await access(join(dataDir, path));
   await assert.rejects(access(join(exampleRecipe, "code", "reference_implementation.py")));
   await assert.rejects(access(join(installedPackage, "library")));
 

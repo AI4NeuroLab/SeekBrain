@@ -26,7 +26,7 @@ describe("compact Neuro tool results", () => {
       ok: true,
       optional: { targeted_skill: "enabled" },
       human_review: { enabled: true, gates: { plan: true, code: false } },
-      required_spine: ["seekbrain_formulation_generate", "seekbrain_code_execute"],
+      required_spine: ["seekbrain_study_run", "seekbrain_code_execute"],
     });
 
     const compact = rendered(renderCapabilitiesResult(value, { expanded: false }, theme));
@@ -35,7 +35,7 @@ describe("compact Neuro tool results", () => {
 
     const expanded = rendered(renderCapabilitiesResult(value, { expanded: true }, theme));
     expect(expanded).toContain('"required_spine"');
-    expect(expanded).toContain('"seekbrain_formulation_generate"');
+    expect(expanded).toContain('"seekbrain_study_run"');
   });
 
   it("shows a compact resumed-run summary", () => {
@@ -158,7 +158,6 @@ describe("compact Neuro tool results", () => {
     ["seekbrain_planning_researcher_review", { ok: false, needs_text_review: true, next_tool: "seekbrain_planning_researcher_decision_record", message: "Interactive selector is unavailable." }, "researcher decision required"],
     ["seekbrain_planning_researcher_decision_record", { ok: true, decision: "approve", research_plan_path: "/run/research_plan/research_plan.json" }, "Hierarchical research plan approved"],
     ["seekbrain_analysis_tasks_prepare", { ok: true, reused: false, task_count: 3, next_task: { task_id: "SQ1-T1", question: "Test branch one" }, task_manifest_path: "/run/research_plan/task_manifest.json" }, "Analysis tasks prepared · 3 child runs"],
-    ["seekbrain_formulation_generate", { ok: true, plan_path: "/run/plan.md", result: { summary: "Compute FC matrices", warnings: [] }, human_review: { needs_user_review: true } }, "Researcher review required"],
     ["seekbrain_code_execute", { ok: true, result: { summary: "Generated the analysis" }, artifacts: [{ name: "figure.png" }, { name: "statistics.json" }] }, "2 artifacts: figure.png, statistics.json"],
     ["seekbrain_validation_run", { ok: true, validation_path: "/run/validation.json", result: { pass: false, route: "retry_code", blocking_issues: ["bad labels"], overall_mismatches: [] } }, "Needs revision · retry_code · 1 issues"],
     ["seekbrain_interpretation_run", { ok: true, interpretation_path: "/run/interpretation.json", result: { summary: "Connectivity increased", conclusions: ["one", "two"] }, next_research_directions: [{ title: "next" }] }, "2 conclusions · 1 next directions"],
@@ -185,19 +184,6 @@ describe("compact Neuro tool results", () => {
     }), { expanded: false }, theme));
     expect(blocked).toContain("seekbrain_code_execute blocked");
     expect(blocked).toContain("Plan approval is required");
-  });
-
-  it("shows the active Formulation subagent tool while work is in progress", () => {
-    const output = rendered(renderSeekBrainResult("seekbrain_formulation_generate")(result({
-      ok: true,
-      progress: true,
-      active_tool: "seekbrain_recipe_search_rag",
-      message: "Searching repository-backed analysis methods",
-    }), { expanded: false }, theme));
-    expect(output).toContain("Analytical Formulation");
-    expect(output).toContain("Searching repository-backed analysis methods");
-    expect(output).toContain("Tool: seekbrain_recipe_search_rag");
-    expect(output).not.toContain("complete");
   });
 
   it("shows repository-backed recipe details instead of no match", () => {

@@ -1,17 +1,6 @@
 {
-  "paper": {
-    "title": "Plastic landmark anchoring in zebrafish compass neurons",
-    "authors": "Tanaka and Portugues",
-    "journal": "Nature",
-    "year": 2026,
-    "doi": "10.1038/s41586-025-09888-x",
-    "url": "https://doi.org/10.1038/s41586-025-09888-x",
-    "figure": "Figure 4, panel G"
-  },
   "dataset": {
     "species": "Danio rerio (larval zebrafish, gad1b:GCaMP6s)",
-    "repository": "Zenodo",
-    "repository_url": "https://doi.org/10.5281/zenodo.17233579",
     "license": "CC BY 4.0",
     "description": "Two-photon calcium imaging of rhombomere 1 (head-direction cell population) in a 9 dpf larva navigating a closed-loop virtual environment with a 180-degree-symmetric 'double-suns' panoramic scene. Session main03/treatment/20240530_f4_v10b_9dpf."
   },

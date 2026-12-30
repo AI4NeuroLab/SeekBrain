@@ -154,7 +154,6 @@ describe("research planning workflow", () => {
         route_normalized_from: "research_planning",
         execution_topology: "single_pipeline",
         needs_user_review: false,
-        next_tool: "seekbrain_formulation_generate",
       });
       expect(result.task_brief.requested_data).toEqual(expect.arrayContaining([
         "Use continuous RNA spot counts.",
@@ -244,7 +243,7 @@ describe("research planning workflow", () => {
       });
 
       await expect(workflow.assess({ cwd, runId: runs.focused.runId, rolePrompt: "route", agentConfig: {}, finalizeSchema: {} }))
-        .resolves.toMatchObject({ route: "standard", route_normalized_from: "research_planning", next_tool: "seekbrain_formulation_generate" });
+        .resolves.toMatchObject({ route: "standard", route_normalized_from: "research_planning" });
       await expect(workflow.assess({ cwd, runId: runs.discovery.runId, rolePrompt: "route", agentConfig: {}, finalizeSchema: {} }))
         .resolves.toMatchObject({ route: "research_planning", planning_mode: "discovery", route_normalized_from: "standard" });
       await expect(workflow.assess({ cwd, runId: runs.multi.runId, rolePrompt: "route", agentConfig: {}, finalizeSchema: {} }))
@@ -465,7 +464,7 @@ describe("research planning workflow", () => {
       expect(await workflow.prepareSubquestions({ cwd, runId: run.runId, rolePrompt: "subquestion role", agentConfig: {}, finalizeSchema: {} })).toMatchObject({ ok: false, blocked_by_human_review: true });
 
       const declined = await workflow.recordDecision(cwd, run.runId, "no");
-      expect(declined).toMatchObject({ ok: true, route: "standard", next_tool: "seekbrain_formulation_generate" });
+      expect(declined).toMatchObject({ ok: true, route: "standard" });
 
       await workflow.assess({ cwd, runId: run.runId, literatureProvider: "semantic_scholar", rolePrompt: "route role", agentConfig: {}, finalizeSchema: {} });
       expect(await workflow.recordDecision(cwd, run.runId, "agent_full_auto", "native_selector", "Agent-Full-Auto")).toMatchObject({
@@ -754,7 +753,7 @@ describe("research planning workflow", () => {
       });
       expect(approved).toMatchObject({ ok: true, decision: "approve", status: "approved_for_execution", next_tool: "seekbrain_analysis_tasks_prepare" });
       const materialized = await workflow.materializeResearchTasks({ cwd, runId: run.runId });
-      expect(materialized).toMatchObject({ ok: true, reused: false, task_count: 2, next_tool: "seekbrain_formulation_generate" });
+      expect(materialized).toMatchObject({ ok: true, reused: false, task_count: 2 });
       expect(materialized.task_runs.map((item: any) => item.task_id)).toEqual(["SQ1-T1", "SQ2-T1"]);
       expect(materialized.task_runs[0].run_dir).toBe(join(cwd, "project", "research_tasks", "SQ1-T1", "round1"));
       expect(materialized.task_runs[0].task_project_manifest_path).toBe(join(cwd, "project", "research_tasks", "SQ1-T1", "project.json"));

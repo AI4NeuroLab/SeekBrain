@@ -1,3 +1,4 @@
+import { omitSubagentDocs } from "./runtime/shared/subagent-docs.ts";
 import { runNativeStudyAgent } from "./native-study-agent-adapter.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -148,9 +149,10 @@ export class ExistingPiAgentAdapter {
         await (modelOptions.modelRuntime as any).getAvailable?.();
       }
       let resourceLoader: any;
-      if (request.skillPaths?.length) {
-        if (!sdk.DefaultResourceLoader) throw new Error("Pi SDK skill resource loader is unavailable");
-        resourceLoader = new sdk.DefaultResourceLoader({ cwd: request.runDir, agentDir, additionalSkillPaths: request.skillPaths });
+      if (request.skillPaths?.length && !sdk.DefaultResourceLoader) throw new Error("Pi SDK skill resource loader is unavailable");
+      if (sdk.DefaultResourceLoader) {
+        resourceLoader = new sdk.DefaultResourceLoader({ cwd: request.runDir, agentDir, settingsManager,
+          additionalSkillPaths: request.skillPaths, extensionFactories: [omitSubagentDocs] });
         await resourceLoader.reload();
       }
       ({ session } = await createAgentSession({

@@ -143,7 +143,7 @@ agents: {}
 
 export const INTERACTIVE_TOOLS = [
   "read", "bash", "edit", "write", "ls", "grep", "find", "web_search", "fetch_content", "get_search_content", "seekbrain_literature_search", "seekbrain_paper_read", "seekbrain_system_check", "seekbrain_data_resolve",
-  "seekbrain_research_start", "seekbrain_study_run", "seekbrain_plan_generate",
+  "seekbrain_study_run", "seekbrain_plan_generate",
   "seekbrain_execution_run", "seekbrain_research_decide", "seekbrain_report_evidence_compile", "seekbrain_report_generate", "seekbrain_run_resume",
 ].join(",");
 export const AUTOMATION_TOOLS = INTERACTIVE_TOOLS;

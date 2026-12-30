@@ -46,9 +46,6 @@ describe("unified runtime integration", () => {
             for (const name of ["web_search", "fetch_content", "get_search_content"]) expect(names.includes(name)).toBe(web_search);
             expect(names).toEqual(expect.arrayContaining(["seekbrain_literature_search", "seekbrain_paper_read"]));
           }
-          if (input.finalizeTool === "finalize_formulation") return { ok: true, result: { tasks: [
-            { id: "compare", instruction: "Compare donor developmental measurements.", depends_on: [] },
-          ] } };
           if (input.finalizeTool === "finalize_study_report") {
             const read = input.customTools.find((tool: any) => tool.name === "seekbrain_paper_read");
             const paper = JSON.parse((await read.execute("report-read", { paper_id: paperId })).content[0].text);
@@ -89,9 +86,10 @@ describe("unified runtime integration", () => {
           return { ok: true, result: { plan_paths: [path] } };
         },
       });
-      for (const config of [{}, { literature: { paper_source: "none" } }, { literature: { paper_source: "ailab_rag", providers: {} } }]) {
-        expect(services.literatureTools(config).map(t => t.name)).toEqual(["seekbrain_paper_read"]);
+      for (const config of [{}, { literature: { paper_source: "none" } }]) {
+        expect(services.literatureTools(config)).toEqual([]);
       }
+      expect(services.literatureTools({ literature: { paper_source: "ailab_rag", providers: {} } }).map(t => t.name)).toEqual(["seekbrain_paper_read"]);
       const [search] = services.literatureTools();
       const searchResult: any = await search.execute("main-search", { query: "neural development" });
       const found = JSON.parse(searchResult.content[0].text);
@@ -99,7 +97,6 @@ describe("unified runtime integration", () => {
       const started = await services.studyWorkflow.start({ cwd, projectPath: "study", request: "Plan a developmental comparison." });
       const run = await services.studyWorkflow.resolve(cwd, { runId: started.run_id });
       await services.studyWorkflow.plan(run);
-      await services.studyWorkflow.formulate(run);
       const report = await services.studyWorkflow.report(run, undefined, undefined, undefined, { output_formats: ["markdown", "pdf"] });
       expect(report.pdf_export.skipped).toBe(true); expect(report.pdf_path).toBeUndefined();
       expect(run.state.report.formats).toEqual(["markdown"]);
@@ -144,9 +141,7 @@ describe("unified runtime integration", () => {
           calls.push(input.finalizeTool);
           const names = (input.customTools || []).map((tool: any) => tool.name);
           expect(names).not.toContain("seekbrain_literature_search");
-          if (["finalize_scientific_plan", "finalize_study_report"].includes(input.finalizeTool)) {
-            expect(names).toContain("seekbrain_paper_read");
-          }
+          expect(names).not.toContain("seekbrain_paper_read");
           for (const name of ["web_search", "fetch_content", "get_search_content"]) {
             if (["finalize_scientific_plan", "finalize_study_report"].includes(input.finalizeTool)) expect(names).toContain(name);
             else expect(names).not.toContain(name);
@@ -213,10 +208,9 @@ describe("unified runtime integration", () => {
       // Exercise the multi-task graph, including independent validation, explicitly.
       services.studyWorkflow.dependencies.directPlanCode = false;
       const tools = createUnifiedStudyTools({ workflow: services.studyWorkflow, setActiveRunDir: path => { activeRunDir = path; }, content: x => x });
-      const ctx = { cwd, sessionManager: { getBranch: () => [{ type: "message", id: "study-request", message: { role: "user", content: "Analyze donor measurements. Relevant material: ./References. Report with no headings." } }] } };
+      const ctx = { cwd, sessionManager: { getBranch: () => [{ type: "message", id: "study-request", message: { role: "user", content: "Analyze donor measurements in ./observations.csv. Relevant material: ./References. Report with no headings." } }] } };
       const invoke = (name: string, params: any): Promise<any> => tools.find(t => t.name === name)!.execute(name, params, undefined, undefined, ctx as any) as any;
-      const start = await invoke("seekbrain_research_start", { project_dir: "study", dataset_paths: ["./observations.csv"], reference_paths: ["./References"] });
-      await invoke("seekbrain_plan_generate", { run_id: start.run_id });
+      const start = await invoke("seekbrain_plan_generate", { project_path: "study" });
       await services.studyWorkflow.formulate(await services.studyWorkflow.resolve(cwd, { runId: start.run_id }));
       const execution = await invoke("seekbrain_execution_run", { run_id: start.run_id });
       expect(execution.graph.tasks[0].reason).toBeUndefined();

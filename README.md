@@ -61,7 +61,7 @@ Run `seekbrain` for the CLI or `seekbrain web` to open the browser interface.
   <img src="./start.png" alt="SeekBrain interactive research session" width="100%" />
 </p>
 
-Try one of the [six example projects](examples/README.md) or run `seekbrain -h` to see all available commands and options.
+Try the [bundled example](docs/seekbrain.md#example) or browse [all six examples](https://github.com/AI4NeuroLab/SeekBrain/tree/main/examples). Run `seekbrain -h` to see all available commands and options.
 
 ### Change configuration
 
@@ -181,7 +181,7 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for licenses and notices.
 
 ## 📜 License
 
-SeekBrain is released under the [MIT License](LICENSE). The example datasets retain their [original licenses](examples/README.md#data-licenses-and-attribution).
+SeekBrain is released under the [MIT License](LICENSE). The example datasets retain their [original licenses](https://github.com/AI4NeuroLab/SeekBrain/tree/main/examples#data-licenses-and-attribution).
 
 ## 📝 Citation
 

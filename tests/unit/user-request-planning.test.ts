@@ -25,7 +25,6 @@ async function fixture() {
       }
       return { plan_paths: input.run.state.stage_write_paths };
     }
-    if (input.stage === "formulation") return { tasks: [{ id: "compare", instruction: "Compare actual observations." }] };
     if (input.stage === "report") {
       const path = input.prompt.split("Write the report Markdown to this exact path: ")[1].split("\n")[0];
       await writeFile(path, "# Progress\n\nThe requested comparisons are planned; analysis has not been completed.\n");
@@ -33,11 +32,14 @@ async function fixture() {
     }
     throw new Error(`Unexpected stage: ${input.stage}`);
   };
-  const workflow = new StudyWorkflow({ runAgent });
+  const workflow = new StudyWorkflow({ directPlanCode: true, runAgent });
   const ctx = { cwd, sessionManager: session } as any;
   const tools = createUnifiedStudyTools({ workflow, setActiveRunDir() {}, getMode: () => "plan", content: value => value });
   const invoke = (name: string, params: any = {}): Promise<any> => tools.find(tool => tool.name === name)!.execute(name, params, undefined, undefined, ctx) as any;
-  const start = () => invoke("seekbrain_research_start", { project_dir: "study" });
+  const start = async () => {
+    const userRequest = userRequestFromSession(ctx);
+    return workflow.start({ cwd, projectPath: "study", request: userRequest.text, userRequest });
+  };
   return { cwd, session, calls, user, assistant, workflow, runAgent, ctx, tools, invoke, start };
 }
 
@@ -48,7 +50,7 @@ describe("planning from actual user requests", () => {
     f.user(request); f.assistant("DELEGATION_MARKER: add an unrelated method and report requirements.");
     const started = await f.start();
     const plan = f.tools.find(tool => tool.name === "seekbrain_plan_generate")!;
-    const start = f.tools.find(tool => tool.name === "seekbrain_research_start")!;
+    const start = f.tools.find(tool => tool.name === "seekbrain_study_run")!;
     expect(Value.Check(start.parameters as any, { question: "invented request" })).toBe(false);
     expect(Value.Check(plan.parameters as any, { instruction: "invented requirements" })).toBe(false);
     await f.invoke("seekbrain_plan_generate", { run_id: started.run_id });
@@ -115,30 +117,9 @@ describe("planning from actual user requests", () => {
     expect(JSON.parse(await readFile(join(f.cwd, "study", "analyze.json"), "utf8"))).toEqual({ approach: "donor comparison" });
   });
 
-  it("uses an existing external plan directly for formulation", async () => {
-    const f = await fixture(); const source = join(f.cwd, "my_plan.md"); await writeFile(source, "Compare real animal measurements.");
-    f.user("Execute ./my_plan.md without regenerating it."); const started = await f.start();
-    await f.invoke("seekbrain_formulation_generate", { run_id: started.run_id, plan_paths: [source] });
-    expect(f.calls.map(call => call.stage)).toEqual(["formulation"]);
-    expect(f.calls[0].prompt).toContain("Compare real animal measurements.");
-    expect(await readFile(source, "utf8")).toBe("Compare real animal measurements.");
-  });
-
-  it("registers an existing JSON plan for reuse and subsequent formulation", async () => {
-    const f = await fixture(); f.user("Use ready.json as the plan for this study."); const started = await f.start();
-    await writeFile(join(f.cwd, "study", "ready.json"), '{"approach":"Compare actual animal measurements"}');
-    await f.invoke("seekbrain_plan_generate", { run_id: started.run_id, action: "reuse", output_paths: ["ready.json"] });
-    const duplicate = await f.invoke("seekbrain_plan_generate", { run_id: started.run_id });
-    expect(duplicate.reused).toBe(true);
-    await f.invoke("seekbrain_formulation_generate", { run_id: started.run_id });
-    expect(f.calls.map(call => call.stage)).toEqual(["formulation"]);
-    expect(f.calls[0].prompt).toContain("Compare actual animal measurements");
-    await expect(readFile(join(f.cwd, "study", "plan.md"), "utf8")).rejects.toThrow();
-  });
-
   it("carries a report-only follow-up to Report without regenerating the plan", async () => {
     const f = await fixture(); f.user("Plan the group comparison."); const started = await f.start();
-    await f.invoke("seekbrain_plan_generate", { run_id: started.run_id }); await f.invoke("seekbrain_formulation_generate", { run_id: started.run_id });
+    await f.invoke("seekbrain_plan_generate", { run_id: started.run_id });
     const before = await readFile(join(f.cwd, "study", "plan.md"), "utf8");
     const update = "Give me the current progress as report-0001.pdf only."; f.user(update);
     const report = await f.invoke("seekbrain_report_generate", { run_id: started.run_id, pdf_path: "report-0001.pdf", output_formats: ["pdf"] });
@@ -153,7 +134,7 @@ describe("planning from actual user requests", () => {
     const f = await fixture(); f.user("Plan the group comparison."); const started = await f.start();
     await f.invoke("seekbrain_plan_generate", { run_id: started.run_id });
     const session = SessionManager.inMemory(f.cwd); session.appendMessage({ role: "user", content: "Revise the plan using donor as the unit.", timestamp: Date.now() });
-    const workflow = new StudyWorkflow({ runAgent: f.runAgent });
+    const workflow = new StudyWorkflow({ directPlanCode: true, runAgent: f.runAgent });
     const tools = createUnifiedStudyTools({ workflow, setActiveRunDir() {}, content: value => value });
     await tools.find(tool => tool.name === "seekbrain_plan_generate")!.execute("revise", { project_path: join(f.cwd, "study") }, undefined, undefined, { cwd: f.cwd, sessionManager: session } as any);
     expect(f.calls[1].prompt).toContain("Plan the group comparison."); expect(f.calls[1].prompt).toContain("Action: revise");

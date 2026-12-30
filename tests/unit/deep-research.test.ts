@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { userRequestFromSession } from "../../src/extension/runtime/shared/user-request-context.ts";
 import { StudyWorkflow } from "../../src/workflows/unified/study-workflow.ts";
 import { createUnifiedStudyTools } from "../../src/extension/runtime/stages/unified-study-tools.ts";
 import * as exporter from "../../src/workflows/seekbrain/report-pdf-exporter.ts";
@@ -12,7 +13,7 @@ async function fixture(options: { maxRounds?: number; behavior?: (input: any) =>
   const cwd = await mkdtemp(join(tmpdir(), "seekbrain-deep-")); directories.push(cwd);
   let mode = options.initialMode || "deep-research";
   const calls: any[] = [];
-  const workflow = new StudyWorkflow({ runAgent: async input => {
+  const workflow = new StudyWorkflow({ directPlanCode: true, validationEnabled: async () => true, runAgent: async input => {
     calls.push(input);
     const custom = await options.behavior?.(input);
     if (custom !== undefined) return custom;
@@ -20,10 +21,6 @@ async function fixture(options: { maxRounds?: number; behavior?: (input: any) =>
       const targets = input.run.state.stage_write_paths;
       for (const target of targets) { await mkdir(dirname(target), { recursive: true }); await writeFile(target, target.endsWith(".json") ? '{"comparison":"donor-level"}' : "Compare independent donor measurements; resolve the question with appropriate controls."); }
       return { plan_paths: targets };
-    }
-    if (input.stage === "formulation") {
-      const round = input.run.state.deep_research?.round || 1;
-      return { tasks: [{ id: "analysis", instruction: "Measure actual donor differences.", depends_on: round > 1 ? ["r01_analysis"] : [] }] };
     }
     if (input.stage === "code") {
       await writeFile(join(input.workDir, "statistics.tsv"), "donor\tvalue\na\t2\nb\t4\n");
@@ -35,17 +32,25 @@ async function fixture(options: { maxRounds?: number; behavior?: (input: any) =>
     await writeFile(target, `# Donor study\n\nRound ${input.run.state.deep_research?.round || 1}: donor measurements support a limited descriptive conclusion.\n`);
     return { report_path: target, mode: "scientific_report" };
   } });
-  const tools = createUnifiedStudyTools({ workflow, getMode: () => mode, setActiveRunDir() {}, content: value => value, deepResearchMaxRounds: async () => options.maxRounds || 3 });
+  const tools = createUnifiedStudyTools({ workflow, getProjectPath: () => join(cwd, "study"), getMode: () => mode, setActiveRunDir() {}, content: value => value, deepResearchMaxRounds: async () => options.maxRounds || 3 });
   const request = "Compare donor measurements. Dataset: ./data.csv. Relevant studies: ./References. Save outputs in ./study";
   const ctx: any = { cwd, sessionManager: { getBranch: () => [{ type: "message", id: "original-user-request", message: { role: "user", content: request } }] } };
-  const invoke = (name: string, args: any = {}, signal?: AbortSignal) => tools.find(tool => tool.name === name)!.execute("test", args, signal, undefined, ctx) as Promise<any>;
-  const start: any = await invoke("seekbrain_research_start", { dataset_paths: ["./data.csv"], reference_paths: ["./References"] });
+  const invoke = async (name: string, args: any = {}, signal?: AbortSignal) => {
+    const result: any = await tools.find(tool => tool.name === name)!.execute("test", args, signal, undefined, ctx);
+    if (result.isError) throw new Error(result.details.error);
+    return result;
+  };
+  const open = () => {
+    const userRequest = userRequestFromSession(ctx);
+    return workflow.start({ cwd, projectPath: "study", request: userRequest.text, userRequest, mode, defaultMaxRounds: options.maxRounds });
+  };
+  const start = await open();
   const round = async (reportArgs: any = {}) => {
-    await invoke("seekbrain_plan_generate"); await invoke("seekbrain_formulation_generate"); await invoke("seekbrain_execution_run");
+    await invoke("seekbrain_plan_generate"); await invoke("seekbrain_execution_run");
     return invoke("seekbrain_report_generate", reportArgs);
   };
   const state = async () => JSON.parse(await readFile(join(start.project_dir, ".seekbrain/state.json"), "utf8"));
-  return { cwd, root: start.project_dir, calls, workflow, tools, invoke, round, state, request, setMode: (value: string) => { mode = value; }, ctx };
+  return { cwd, root: start.project_dir, open, calls, workflow, tools, invoke, round, state, request, setMode: (value: string) => { mode = value; }, ctx };
 }
 
 describe("Deep Research rounds through public tools", () => {
@@ -61,11 +66,11 @@ describe("Deep Research rounds through public tools", () => {
     expect(f.calls.filter(input => input.stage === "report")).toHaveLength(1);
     expect((await f.invoke("seekbrain_research_decide", request)).reused).toBe(true);
     expect((await f.invoke("seekbrain_run_resume")).next_tool).toBeUndefined();
-    expect(f.calls.filter(input => input.stage === "code")[0].workDir).toBe(join(f.root, "tasks/r01_analysis"));
-    expect(await readFile(join(f.root, "tasks/r01_analysis.md"), "utf8")).toContain("Donor measurements");
+    expect(f.calls.filter(input => input.stage === "code")[0].workDir).toBe(join(f.root, "tasks/analysis_round_1"));
+    expect(await readFile(join(f.root, "tasks/analysis_round_1.md"), "utf8")).toContain("Donor measurements");
   });
 
-  it("adds only new work, consumes historical outputs and preserves cumulative evidence even when the plan text is unchanged", async () => {
+  it("adds only new work and preserves cumulative evidence even when the plan text is unchanged", async () => {
     const f = await fixture(); await f.round({ report_path: "./study/reports/report-0001.md", pdf_path: "./study/reports/report-0001.pdf" });
     const decision = { round: 1, action: "continue", reason: "A donor-level sensitivity check will resolve the remaining uncertainty.", next_focus: "Check donor sensitivity using the existing estimates." };
     const result = await f.invoke("seekbrain_research_decide", decision);
@@ -75,36 +80,17 @@ describe("Deep Research rounds through public tools", () => {
     const plans = f.calls.filter(input => input.stage === "plan"); expect(plans).toHaveLength(2);
     expect(plans[1].prompt).toContain("Check donor sensitivity");
     expect(plans[1].prompt).toContain("not an additional user request");
-    const formulation = f.calls.filter(input => input.stage === "formulation"); expect(formulation).toHaveLength(2);
-    expect(formulation[1].prompt).toContain("historical_tasks_read_only"); expect(formulation[1].prompt).toContain("tasks/r01_analysis/statistics.tsv");
-    expect(f.calls.filter(input => input.stage === "code").map(input => input.run.state.task_id)).toEqual(["r01_analysis", "r02_analysis"]);
-    expect(f.calls.filter(input => input.stage === "code")[1].prompt).toContain("tasks/r01_analysis/statistics.tsv");
+    expect(f.calls.filter(input => input.stage === "code").map(input => input.run.state.task_id)).toEqual(["analysis_round_1", "analysis_round_2"]);
+    expect(f.calls.filter(input => input.stage === "code")[1].prompt).toContain("Check donor sensitivity");
     const run = await f.workflow.resolve(f.cwd, { projectPath: f.root, mode: "deep-research" });
-    expect((await f.workflow.evidence(run)).evidence.map((item: any) => item.evidence_id)).toEqual(["r01_analysis", "r02_analysis"]);
+    expect((await f.workflow.evidence(run)).evidence.map((item: any) => item.evidence_id)).toEqual(["analysis_round_1", "analysis_round_2"]);
     const saved = await f.state(); expect(saved.original_request).toBe(f.request); expect(saved.user_updates || []).toEqual([]);
-    expect(saved.plan_paths).toEqual(["plan.md"]); expect(saved.deep_research.rounds.map((item: any) => item.task_ids)).toEqual([["r01_analysis"], ["r02_analysis"]]);
+    expect(saved.plan_paths).toEqual(["plan.md"]); expect(saved.deep_research.rounds.map((item: any) => item.task_ids)).toEqual([["analysis_round_1"], ["analysis_round_2"]]);
     expect(f.calls.filter(input => input.stage === "report")[1].prompt).toContain("Update a cumulative report");
     const done = await f.invoke("seekbrain_research_decide", { round: 2, action: "finish", reason: "Sensitivity analysis resolves the remaining uncertainty." });
     expect(done.report_path).toBe(join(f.root, "reports/report-0001.md")); expect(done.pdf_path).toBe(join(f.root, "reports/report-0001.pdf"));
     expect(await readFile(join(f.root, ".seekbrain/rounds/01/report.md"), "utf8")).toContain("Round 1");
     expect(await readFile(done.report_path, "utf8")).toContain("Round 2");
-  });
-
-  it("retains failures and does not retry them when another round is started", async () => {
-    const f = await fixture({ behavior: async input => {
-      if (input.stage === "formulation" && input.run.state.deep_research.round === 1) return { tasks: [
-        { id: "analysis", instruction: "Measure donor values." }, { id: "unavailable", instruction: "An unsupported analysis." },
-      ] };
-      if (input.stage === "validation" && input.run.state.task_id.endsWith("unavailable")) return { decision: "unusable", issues: ["Insufficient donor coverage"] };
-    } });
-    await f.round();
-    await f.invoke("seekbrain_research_decide", { round: 1, action: "continue", reason: "One feasible check remains.", next_focus: "Use accepted donor measurements." });
-    await f.round();
-    expect(f.calls.filter(input => input.stage === "code" && input.run.state.task_id === "r01_unavailable")).toHaveLength(1);
-    const graph = JSON.parse(await readFile(join(f.root, ".seekbrain/tasks.json"), "utf8"));
-    expect(graph.tasks.find((item: any) => item.id === "r01_unavailable").status).toBe("failed");
-    const report = f.calls.filter(input => input.stage === "report").at(-1)!;
-    expect(report.prompt).toContain("Insufficient donor coverage");
   });
 
   it("enforces the configured total round limit without describing it as scientific success", async () => {
@@ -135,7 +121,7 @@ describe("Deep Research rounds through public tools", () => {
     const f = await fixture({ behavior: async input => {
       if (input.stage === "validation" && interrupted) { interrupted = false; return { __agent: { ok: false, error: "Connection lost" } }; }
     } });
-    await f.invoke("seekbrain_plan_generate"); await f.invoke("seekbrain_formulation_generate");
+    await f.invoke("seekbrain_plan_generate");
     await expect(f.invoke("seekbrain_execution_run")).rejects.toThrow("Validation did not finish");
     expect((await f.invoke("seekbrain_run_resume")).next_tool).toBe("seekbrain_execution_run");
     await f.invoke("seekbrain_execution_run");
@@ -151,7 +137,7 @@ describe("Deep Research rounds through public tools", () => {
     const status = await f.invoke("seekbrain_run_resume"); expect(status.next_tool).toBe("seekbrain_research_decide");
     expect(status.decision_context.evidence.evidence).toHaveLength(1);
     await f.invoke("seekbrain_research_decide", { round: 1, action: "finish", reason: "The existing report is sufficient." });
-    expect(f.calls.map(input => input.stage)).toEqual(["plan", "formulation", "code", "validation", "report"]);
+    expect(f.calls.map(input => input.stage)).toEqual(["plan", "code", "validation", "report"]);
   });
 
   it("keeps Research as a single pass even in a project with Deep Research history", async () => {
@@ -164,7 +150,7 @@ describe("Deep Research rounds through public tools", () => {
 
   it("preserves explicit JSON plans without generating a Markdown duplicate", async () => {
     const f = await fixture(); await f.invoke("seekbrain_plan_generate", { output_paths: ["analyze.json"] });
-    await f.invoke("seekbrain_formulation_generate"); await f.invoke("seekbrain_execution_run");
+    await f.invoke("seekbrain_execution_run");
     await f.invoke("seekbrain_report_generate", { output_formats: ["markdown"] });
     await f.invoke("seekbrain_research_decide", { round: 1, action: "continue", reason: "One uncertainty remains.", next_focus: "Assess donor sensitivity." });
     await f.invoke("seekbrain_plan_generate");
@@ -174,12 +160,12 @@ describe("Deep Research rounds through public tools", () => {
 
   it("withdraws only named erroneous outputs and updates the report before finishing", async () => {
     const f = await fixture(); await f.round({ output_formats: ["markdown"] });
-    const request = { round: 1, action: "finish", reason: "A donor join error invalidates this table; retain the limitation.", invalidate_paths: ["tasks/r01_analysis/statistics.tsv"] };
+    const request = { round: 1, action: "finish", reason: "A donor join error invalidates this table; retain the limitation.", invalidate_paths: ["tasks/analysis_round_1/statistics.tsv"] };
     const changed = await f.invoke("seekbrain_research_decide", request);
     expect(changed.needs_report_update).toBe(true); expect(changed.next_tool).toBe("seekbrain_report_generate");
     const run = await f.workflow.resolve(f.cwd, { projectPath: f.root, mode: "deep-research" });
     const bundle = await f.workflow.evidence(run);
-    expect(bundle.evidence[0].outputs.map((output: any) => output.path)).not.toContain("tasks/r01_analysis/statistics.tsv");
+    expect(bundle.evidence[0].outputs.map((output: any) => output.path)).not.toContain("tasks/analysis_round_1/statistics.tsv");
     await f.invoke("seekbrain_report_generate");
     expect(f.calls.filter(input => input.stage === "report").at(-1)!.prompt).toContain("donor join error");
     expect((await f.invoke("seekbrain_research_decide", request)).deep_research.phase).toBe("complete");
@@ -190,7 +176,7 @@ describe("Deep Research rounds through public tools", () => {
     const f = await fixture({ behavior: async input => {
       if (input.stage !== "report") return;
       const path = join(input.workDir, "report.md");
-      await writeFile(path, `![Relative](tasks/r01_analysis/statistics.tsv)\n![Absolute](<${join(input.workDir, "tasks/r01_analysis/statistics.tsv")}>)\n`);
+      await writeFile(path, `![Relative](tasks/analysis_round_1/statistics.tsv)\n![Absolute](<${join(input.workDir, "tasks/analysis_round_1/statistics.tsv")}>)\n`);
       return { report_path: path };
     } });
     await f.round({ output_formats: ["markdown"] });
@@ -206,21 +192,21 @@ describe("Deep Research rounds through public tools", () => {
   it("opens another round only for a new explicit research request after completion", async () => {
     const f = await fixture(); await f.round({ output_formats: ["markdown"] });
     await f.invoke("seekbrain_research_decide", { round: 1, action: "finish", reason: "The initial question is answered." });
-    expect((await f.invoke("seekbrain_research_start", { project_dir: f.root })).deep_research.phase).toBe("complete");
+    expect((await f.open()).deep_research.phase).toBe("complete");
     const previous = f.ctx.sessionManager.getBranch();
     f.ctx.sessionManager.getBranch = () => [...previous, { type: "message", id: "new-user-request", message: { role: "user", content: "Continue this study with a donor sensitivity analysis." } }];
-    const start = await f.invoke("seekbrain_research_start", { project_dir: f.root });
+    const start = await f.open();
     expect(start.deep_research.round).toBe(2); expect(start.next_tool).toBe("seekbrain_plan_generate");
-    expect((await f.invoke("seekbrain_research_start", { project_dir: f.root })).deep_research.round).toBe(2);
+    expect((await f.open()).deep_research.round).toBe(2);
     await f.round({ output_formats: ["markdown"] });
-    expect(f.calls.filter(input => input.stage === "code").map(input => input.run.state.task_id)).toEqual(["r01_analysis", "r02_analysis"]);
+    expect(f.calls.filter(input => input.stage === "code").map(input => input.run.state.task_id)).toEqual(["analysis_round_1", "analysis_round_2"]);
     expect((await f.state()).user_updates).toEqual(["Continue this study with a donor sensitivity analysis."]);
   });
 
   it("uses a supplied existing plan directly without calling Plan", async () => {
     const f = await fixture();
     const existing = join(f.cwd, "existing.json"); await writeFile(existing, '{"question":"compare independent donors"}');
-    const graph = await f.invoke("seekbrain_formulation_generate", { plan_paths: [existing] });
+    const graph = await f.invoke("seekbrain_plan_generate", { action: "reuse", output_paths: [existing] });
     expect(graph.next_tool).toBe("seekbrain_execution_run");
     expect(f.calls.filter(input => input.stage === "plan")).toHaveLength(0);
     await f.invoke("seekbrain_execution_run"); await f.invoke("seekbrain_report_generate", { output_formats: ["markdown"] });
@@ -235,12 +221,12 @@ describe("Deep Research rounds through public tools", () => {
         return { __agent: { ok: false, error: "Connection reset" } };
       }
     } });
-    await f.invoke("seekbrain_plan_generate"); await f.invoke("seekbrain_formulation_generate");
+    await f.invoke("seekbrain_plan_generate");
     await expect(f.invoke("seekbrain_execution_run")).rejects.toThrow("Execution incomplete");
     expect((await f.invoke("seekbrain_run_resume")).deep_research.phase).toBe("execution");
     await f.invoke("seekbrain_execution_run");
     expect(f.calls.filter(input => input.stage === "code")[1].prompt).toContain("checkpoint.tsv");
-    expect(await readFile(join(f.root, "tasks/r01_analysis/checkpoint.tsv"), "utf8")).toContain("a,2");
+    expect(await readFile(join(f.root, "tasks/analysis_round_1/checkpoint.tsv"), "utf8")).toContain("a,2");
   });
 
   it("keeps user cancellation resumable and prevents a new round from starting", async () => {
@@ -248,7 +234,7 @@ describe("Deep Research rounds through public tools", () => {
     const f = await fixture({ behavior: async input => {
       if (input.stage === "validation" && !cancelled) { cancelled = true; controller.abort(new Error("User cancelled")); return { __agent: { ok: false, error: "User cancelled" } }; }
     } });
-    await f.invoke("seekbrain_plan_generate"); await f.invoke("seekbrain_formulation_generate");
+    await f.invoke("seekbrain_plan_generate");
     await expect(f.invoke("seekbrain_execution_run", {}, controller.signal)).rejects.toThrow();
     expect((await f.invoke("seekbrain_run_resume")).deep_research.phase).toBe("execution");
     await f.invoke("seekbrain_execution_run");
@@ -258,7 +244,7 @@ describe("Deep Research rounds through public tools", () => {
 
   it("regenerates a report after withdrawing evidence even when continuation hits the round limit", async () => {
     const f = await fixture({ maxRounds: 1 }); await f.round({ output_formats: ["markdown"] });
-    const request = { round: 1, action: "continue", reason: "The table is invalid and needs a future correction.", next_focus: "Correct the donor join.", invalidate_paths: ["tasks/r01_analysis/statistics.tsv"] };
+    const request = { round: 1, action: "continue", reason: "The table is invalid and needs a future correction.", next_focus: "Correct the donor join.", invalidate_paths: ["tasks/analysis_round_1/statistics.tsv"] };
     expect((await f.invoke("seekbrain_research_decide", request)).needs_report_update).toBe(true);
     await f.invoke("seekbrain_report_generate");
     const final = await f.invoke("seekbrain_research_decide", request);
@@ -292,26 +278,8 @@ describe("Deep Research rounds through public tools", () => {
     expect(JSON.parse(await readFile(join(f.root, "alternative.json"), "utf8"))).toHaveProperty("comparison");
   });
 
-  it("recovers a persisted task graph if the process stops before the round state is saved", async () => {
-    const f = await fixture(); await f.invoke("seekbrain_plan_generate");
-    const saveRun = (f.workflow as any).saveRun.bind(f.workflow);
-    let saves = 0;
-    const crash = vi.spyOn(f.workflow as any, "saveRun").mockImplementation(async (run: any) => {
-      if (++saves === 2) throw new Error("Process stopped after task graph write");
-      return saveRun(run);
-    });
-    await expect(f.invoke("seekbrain_formulation_generate")).rejects.toThrow("Process stopped");
-    crash.mockRestore();
-    expect((await f.state()).deep_research.rounds[0].task_ids).toEqual([]);
-    const recovered = await f.invoke("seekbrain_formulation_generate");
-    expect(recovered.reused).toBe(true); expect(recovered.next_tool).toBe("seekbrain_execution_run");
-    expect(f.calls.filter(input => input.stage === "formulation")).toHaveLength(1);
-    await f.invoke("seekbrain_execution_run");
-    expect(f.calls.filter(input => input.stage === "code")).toHaveLength(1);
-  });
-
   it("recovers finished execution if the process stops before the Report phase is saved", async () => {
-    const f = await fixture(); await f.invoke("seekbrain_plan_generate"); await f.invoke("seekbrain_formulation_generate");
+    const f = await fixture(); await f.invoke("seekbrain_plan_generate");
     const saveRun = (f.workflow as any).saveRun.bind(f.workflow);
     const crash = vi.spyOn(f.workflow as any, "saveRun").mockImplementation(async (run: any) => {
       if (run.state.deep_research.phase === "report") throw new Error("Process stopped after execution graph write");

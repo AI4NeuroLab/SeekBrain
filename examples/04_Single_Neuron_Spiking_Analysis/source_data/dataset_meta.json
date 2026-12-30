@@ -1,17 +1,6 @@
 {
-  "paper": {
-    "title": "The dynamics and geometry of choice in the premotor cortex",
-    "authors": "Genkin et al.",
-    "journal": "Nature",
-    "year": 2025,
-    "doi": "10.1038/s41586-025-09199-1",
-    "url": "https://doi.org/10.1038/s41586-025-09199-1",
-    "figure": "Figure 3, panel C"
-  },
   "dataset": {
     "species": "Macaque (2 monkeys)",
-    "repository": "Figshare (version 1)",
-    "repository_url": "https://doi.org/10.6084/m9.figshare.29052116.v1",
     "license": "CC BY 4.0",
     "description": "Single-unit recordings from macaque dorsal premotor cortex (PMd) during a reaction-time checkerboard color-discrimination task (left/right choice; easy vs. hard stimulus coherence)."
   },

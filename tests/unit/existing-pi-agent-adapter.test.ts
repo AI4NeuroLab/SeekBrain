@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ExistingPiAgentAdapter } from "../../src/extension/existing-pi-agent-adapter.ts";
 
 describe("ExistingPiAgentAdapter", () => {
@@ -45,10 +45,19 @@ describe("ExistingPiAgentAdapter", () => {
     const base = { runDir: "/tmp/report-outside-package", finalizeTool: "finish", finalizeSchema: {}, prompt: "work", tools: ["read"] };
     expect((await adapter.run({ ...base, skillPaths: ["/tmp/package/skills/report"] })).ok).toBe(true);
     expect((await adapter.run(base)).ok).toBe(true);
-    expect(loaders).toHaveLength(1);
+    expect(loaders).toHaveLength(2);
+    for (const loader of loaders) {
+      const on = vi.fn();
+      loader.options.extensionFactories[0]({ on });
+      const handler = on.mock.calls.find(([event]) => event === "context_with_system")![1];
+      const sections = { docs: "<docs>\nPi documentation test\n</docs>", skills: "keep", tools: "keep" };
+      handler({ messages: [{ role: "system", sections }] });
+      expect(sections).toEqual({ skills: "keep", tools: "keep" });
+    }
     expect(loaders[0].options).toMatchObject({ cwd: base.runDir, additionalSkillPaths: ["/tmp/package/skills/report"] });
     expect(sessions[0].resourceLoader).toBe(loaders[0]);
-    expect(sessions[1].resourceLoader).toBeUndefined();
+    expect(sessions[1].resourceLoader).toBe(loaders[1]);
+    expect(loaders[1].options.additionalSkillPaths).toBeUndefined();
   });
   it("preserves Pi session tools, model policy, images, events, finalization and usage", async () => {
     let sessionOptions: any;

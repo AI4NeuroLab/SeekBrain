@@ -82,7 +82,7 @@ assert.match(expandedHeader, /LOADED.*mode controls.*task activity.*usage footer
 assert.doesNotMatch(expandedHeader, /\/entry/);
 
 for (const handler of handlers.get("session_start").slice(0, -1)) await handler({}, ctx);
-const { buildSystemPrompt } = await import(new URL("../node_modules/@earendil-works/pi-coding-agent/dist/core/system-prompt.js", import.meta.url));
+const { buildSystemPrompt, buildSystemPromptSections } = await import(new URL("../node_modules/@earendil-works/pi-coding-agent/dist/core/system-prompt.js", import.meta.url));
 async function mainPrompt() {
   const systemPromptOptions = { cwd: ctx.cwd, sections: { project_test: "Existing project instructions" }, selectedTools: ["read"], contextFiles: [{ path: "/tmp/AGENTS.md", content: "Keep donor identity intact" }] };
   assert.equal(await beforeAgentStart({ systemPromptOptions }, ctx), undefined);
@@ -91,25 +91,43 @@ async function mainPrompt() {
   assert.match(text, /Keep donor identity intact/);
   return { systemPrompt: text };
 }
+const requestContext = handlers.get("context_with_system").at(-1);
+async function requestPreamble(customPrompt) {
+  const sections = buildSystemPromptSections({ cwd: ctx.cwd, selectedTools: ["read"], customPrompt });
+  const original = { ...sections };
+  const messages = [{ role: "system", content: "", sections }];
+  const result = await requestContext({ messages }, ctx);
+  const sent = (result?.messages ?? messages)[0].sections;
+  assert.deepEqual({ ...sent, preamble: original.preamble }, original);
+  return sent.preamble;
+}
+assert.match(await requestPreamble(), /^SeekBrain typically discusses .*seekbrain_study_run/);
+assert.equal(await requestPreamble("Custom introduction"), "Custom introduction");
 let prompt = await mainPrompt();
 assert.match(prompt.systemPrompt, /Current mode: Research/);
+assert.match(prompt.systemPrompt, /<seekbrain_context>[\s\S]*<research_request>[\s\S]*<seekbrain_workflow>/);
+assert.match(prompt.systemPrompt, /seekbrain_study_run/);
+assert.doesNotMatch(prompt.systemPrompt, /seekbrain_research_decide/);
 assert.equal(widgets.length, 0);
 for (const name of ["ask", "plan", "research", "deep-research", "setup", "seekbrain-setup"]) assert.ok(commands.has(name));
 assert.equal(commands.has("neuro"), false);
 await commands.get("plan").handler("", ctx);
+assert.doesNotMatch(await requestPreamble(), /seekbrain_study_run/);
 prompt = await mainPrompt();
 assert.match(prompt.systemPrompt, /Current mode: Plan/);
 assert.deepEqual(statuses.at(-1), ["seekbrain-mode", "Plan"]);
-assert.equal(tools.get("seekbrain_research_start").renderCall, undefined);
-assert.equal(tools.get("seekbrain_research_start").renderResult, undefined);
+assert.equal(tools.has("seekbrain_research_start"), false);
+assert.doesNotMatch(prompt.systemPrompt, /seekbrain_research_start/);
 for (const name of ["seekbrain_study_run", "seekbrain_plan_generate", "seekbrain_execution_run", "seekbrain_report_generate"]) {
   assert.equal(typeof tools.get(name).renderResult, "function");
   assert.equal(tools.get(name).renderShell, "self");
 }
 await commands.get("ask").handler("", ctx);
 prompt = await mainPrompt(); assert.match(prompt.systemPrompt, /Current mode: Ask/);
-assert.match(prompt.systemPrompt, /Deep Research \(`\/deep-research`\)/);
-assert.doesNotMatch(prompt.systemPrompt, /not implemented|Use the registered research tools/);
+assert.match(prompt.systemPrompt, /Keep user files and environments unchanged/);
+assert.match(prompt.systemPrompt, /<docs>[\s\S]*SeekBrain calls seekbrain_study_run[\s\S]*<\/docs>/);
+const askInstructions = prompt.systemPrompt.replace(/<docs>[\s\S]*?<\/docs>/, "");
+assert.doesNotMatch(askInstructions, /seekbrain_study_run|seekbrain_plan_generate|seekbrain_report_generate|seekbrain_research_decide/);
 await commands.get("deep-research").handler("", ctx);
 assert.equal(notifications.at(-1), "Deep Research");
 prompt = await mainPrompt();

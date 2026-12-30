@@ -20,15 +20,18 @@ function harness() {
   return { controller, commands, entries, sent, pi, ctx, emit };
 }
 describe("interaction modes", () => {
-  it("keeps unavailable literature search out of every mode without disabling web access or cached papers", () => {
+  it("hides both literature tools in every mode when the provider is off, independently of web access", () => {
     const controller = new ModeController();
     controller.literatureSearchEnabled = false;
+    controller.paperReadEnabled = false;
     for (const mode of ["ask", "plan", "research", "deep-research"] as const) {
       controller.mode = mode;
       expect(controller.allows("seekbrain_literature_search")).toBe(false);
-      expect(controller.allows("seekbrain_paper_read")).toBe(true);
+      expect(controller.allows("seekbrain_paper_read")).toBe(false);
       expect(controller.allows("web_search")).toBe(true);
     }
+    controller.paperReadEnabled = true;
+    expect(controller.allows("seekbrain_paper_read")).toBe(true);
     controller.literatureSearchEnabled = true;
     expect(controller.allows("seekbrain_literature_search")).toBe(true);
   });
@@ -65,7 +68,7 @@ describe("interaction modes", () => {
     expect(await h.emit("tool_call", { toolName: "seekbrain_paper_read" })).toBeUndefined();
     expect(await h.emit("tool_call", { toolName: "bash" })).toBeUndefined();
     expect(h.pi.setActiveTools).toHaveBeenLastCalledWith(["read", "bash", "seekbrain_literature_search", "seekbrain_paper_read"]);
-    for (const toolName of ["write", "edit", "codemode", "seekbrain_research_start", "seekbrain_plan_generate", "seekbrain_formulation_generate", "seekbrain_execution_run", "seekbrain_report_generate"]) {
+    for (const toolName of ["write", "edit", "codemode", "seekbrain_study_run", "seekbrain_plan_generate", "seekbrain_execution_run", "seekbrain_report_generate"]) {
       expect((await h.emit("tool_call", { toolName })).block).toBe(true);
       await expect(h.controller.run(toolName, undefined, async () => "mutated")).rejects.toThrow("unavailable");
     }
@@ -73,8 +76,9 @@ describe("interaction modes", () => {
     expect(h.controller.allows("seekbrain_plan_generate")).toBe(true);
     expect(await h.emit("tool_call", { toolName: "bash" })).toBeUndefined();
     expect(h.pi.setActiveTools).toHaveBeenLastCalledWith(["read", "bash", "seekbrain_literature_search", "seekbrain_paper_read", "seekbrain_plan_generate"]);
+    expect(h.controller.allows("seekbrain_study_run")).toBe(false);
     expect(h.controller.allows("seekbrain_execution_run")).toBe(false);
-    expect(h.controller.allows("seekbrain_formulation_generate")).toBe(false); expect(h.controller.allows("seekbrain_report_generate")).toBe(false);
+    expect(h.controller.allows("seekbrain_report_generate")).toBe(false);
   });
   it("enables Deep Research without submitting work on a mode-only switch", async () => {
     const h = harness(); await h.commands.get("deep-research").handler("", h.ctx);

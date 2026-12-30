@@ -1,3 +1,4 @@
+import { omitSubagentDocs } from "./runtime/shared/subagent-docs.ts";
 import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, extname } from "node:path";
@@ -64,7 +65,7 @@ export async function runNativeStudyAgent(
       const outputPath = extname(targets[0]).toLowerCase() === ".md" ? targets[0] : join(sessionDir, "analysis-plan.md");
       planner = await sdk.createSeekbrainPlanAgent({ ...shared, outputPath, customTools, skillPaths: request.skillPaths });
       session = planner.session;
-      const result = await planner.run(`${request.prompt}\n\nUse the available skills, literature and web tools when relevant to resolve scientific or data-access uncertainty. Preserve evidence and source limitations.\nSubmit the complete Markdown analysis plan with finish_plan; it saves ${outputPath}. ${targets.length > 1 || targets[0] !== outputPath ? `Also write the requested plan files in their requested formats before finish_plan: ${JSON.stringify(targets)}.` : "This is the requested plan file."}\nDo not call finalize_scientific_plan.`, {
+      const result = await planner.run(`${request.prompt}\n\nUse available skills and tools when relevant to resolve scientific or data-access uncertainty. Preserve evidence and source limitations.\nSubmit the complete Markdown analysis plan with finish_plan; it saves ${outputPath}. ${targets.length > 1 || targets[0] !== outputPath ? `Also write the requested plan files in their requested formats before finish_plan: ${JSON.stringify(targets)}.` : "This is the requested plan file."}\nDo not call finalize_scientific_plan.`, {
         signal: request.signal, onEvent: request.onEvent,
       });
       const stats = { ...session.getSessionStats(), duration_ms: performance.now() - started };
@@ -74,7 +75,7 @@ export async function runNativeStudyAgent(
       return { ok: true, normal_end: true, result: payload, stats };
     }
     const loader = new sdk.DefaultResourceLoader({ cwd: request.runDir, agentDir, settingsManager: settings,
-      noExtensions: true, noPromptTemplates: true, noThemes: true });
+      extensionFactories: [omitSubagentDocs], noExtensions: true, noPromptTemplates: true, noThemes: true });
     await loader.reload();
     ({ session } = await sdk.createAgentSession({ ...shared, resourceLoader: loader,
       tools: nativeTools, customTools }));

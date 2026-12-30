@@ -1,3 +1,4 @@
+import { openTestProject } from "./helpers/open-test-project.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -43,15 +44,13 @@ try {
   const { default: registerSeekBrain } = await jiti.import("../src/extension/index.ts");
   await registerSeekBrain(pi);
   const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
-  const startParameters = JSON.stringify(byName.seekbrain_research_start.parameters);
+  const startParameters = JSON.stringify(byName.seekbrain_study_run.parameters);
   assert.doesNotMatch(startParameters, /planning_assessment|task_brief|execution_topology/);
   assert.doesNotMatch(startParameters, /evidence_workstreams|requires_cross_workstream_synthesis/);
   const ctx = { cwd, hasUI: false, sessionManager: { getBranch: () => [{ type: "message", id: "request", message: { role: "user", content: "Classify RNA barcodes in fish neurons." } }] } };
   process.env.SEEKBRAIN_RUN_MODE = "standard";
-  const directStart = await byName.seekbrain_research_start.execute("direct-start", {
-    project_dir: "direct-project",
-  }, undefined, undefined, ctx);
-  assert.equal(directStart.details.next_tool, "seekbrain_plan_generate");
+  const directStart = await openTestProject(byName, ctx, "direct-project");
+  assert.equal(directStart.details.next_tool, "seekbrain_execution_run");
   assert.equal(directStart.details.research_route, undefined);
   const state = JSON.parse(await readFile(directStart.details.state_path, "utf8"));
   assert.equal(state.flow_version, "0.1.4");
@@ -66,8 +65,8 @@ try {
   const { getModeController } = await jiti.import("../src/extension/runtime/mode-controller.ts");
   getModeController(pi).mode = "deep-research";
   const deepStatus = await byName.seekbrain_run_resume.execute("deep-resume", { project_path: directStart.details.project_dir }, undefined, undefined, ctx);
-  assert.equal(deepStatus.details.deep_research.phase, "plan");
-  assert.equal(deepStatus.details.next_tool, "seekbrain_plan_generate");
+  assert.equal(deepStatus.details.deep_research.phase, "execution");
+  assert.equal(deepStatus.details.next_tool, "seekbrain_execution_run");
 
 } finally {
   if (previousRoot === undefined) delete process.env.SEEKBRAIN_ROOT; else process.env.SEEKBRAIN_ROOT = previousRoot;

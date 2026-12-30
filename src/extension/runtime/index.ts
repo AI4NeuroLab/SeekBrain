@@ -463,14 +463,25 @@ export async function registerSeekBrainRuntime(pi: ExtensionAPI, options: SeekBr
     literatureAgentConfig,
     content,
   }));
-  const unified = createUnifiedStudyTools({ deepResearchMaxRounds: async () => (await loadConfigCached(PROJECT_ROOT)).workflow?.seekbrain?.deep_research?.max_rounds ?? 3, workflow: studyWorkflow, setActiveRunDir: session.setActiveRunDir, getMode: () => getModeController(pi).mode, getProjectPath: () => getModeController(pi).project, content });
+  const controller = getModeController(pi);
+  const unified = createUnifiedStudyTools({
+    workflow: studyWorkflow,
+    setActiveRunDir: session.setActiveRunDir,
+    getMode: () => controller.mode,
+    getProjectPath: () => controller.project,
+    selectProject: path => controller.selectProject(path),
+    deepResearchMaxRounds: async () => (await loadConfigCached(PROJECT_ROOT)).workflow?.seekbrain?.deep_research?.max_rounds ?? 3,
+    content,
+  });
   const datasetTools = collectedToolDefinitions.filter(tool => tool.name === "seekbrain_data_resolve");
   const system = [...createStudyStatusTools({ workflow: studyWorkflow, getProjectPath: () => getModeController(pi).project, content }), ...datasetTools];
-  const controller = getModeController(pi);
   controller.literatureSearchEnabled = false;
+  controller.paperReadEnabled = false;
   const refreshSearchTools = async () => {
     const config = await loadConfigCached(PROJECT_ROOT);
-    controller.literatureSearchEnabled = literatureTools(config).some(tool => tool.name === "seekbrain_literature_search");
+    const literature = literatureTools(config);
+    controller.literatureSearchEnabled = literature.some(tool => tool.name === "seekbrain_literature_search");
+    controller.paperReadEnabled = literature.some(tool => tool.name === "seekbrain_paper_read");
     controller.webSearchEnabled = config.workflow?.seekbrain?.web_search !== false;
     pi.setActiveTools(pi.getAllTools().map(tool => tool.name).filter(name => controller.allows(name)));
   };

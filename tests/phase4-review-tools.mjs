@@ -1,3 +1,4 @@
+import { openTestProject } from "./helpers/open-test-project.mjs";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -42,10 +43,10 @@ try {
   for (const name of ["seekbrain_review_approve", "seekbrain_review_feedback", "seekbrain_formulation_update",
     "seekbrain_formulation_researcher_review", "seekbrain_planning_peer_review", "seekbrain_planning_researcher_review",
     "seekbrain_planning_researcher_decision_record", "seekbrain_code_edit_review"]) assert.equal(byName[name], undefined);
-  const started = await byName.seekbrain_research_start.execute("start", { project_dir: "study" }, undefined, undefined, { cwd, hasUI: false, sessionManager: { getBranch: () => [{ type: "message", id: "request", message: { role: "user", content: "Analyze a dataset" } }] } });
+  const started = await openTestProject(byName, { cwd, hasUI: false, sessionManager: { getBranch: () => [{ type: "message", id: "request", message: { role: "user", content: "Analyze a dataset" } }] } });
   const state = JSON.parse(await readFile(started.details.state_path, "utf8"));
   assert.equal(state.human_reviews, undefined);
-  assert.equal(started.details.next_tool, "seekbrain_plan_generate");
+  assert.equal(started.details.next_tool, "seekbrain_execution_run");
 
 } finally {
   if (previousRoot === undefined) delete process.env.SEEKBRAIN_ROOT; else process.env.SEEKBRAIN_ROOT = previousRoot;

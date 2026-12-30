@@ -49,6 +49,14 @@ export default function registerSeekBrainEntry(pi: ExtensionAPI, options: SeekBr
     applyAssistantPrompt(event.systemPromptOptions, { common: ASSISTANT_PROMPT, research: RESEARCH_PROMPT,
       mode: mode.mode, context: mode.prompt(), nonInteractive: env.SEEKBRAIN_NON_INTERACTIVE === "1" });
   });
+  // Pi reserves the preamble in before_agent_start. Change only its default introduction for research requests.
+  pi.on("context_with_system", ({ messages }) => {
+    if (mode.mode !== "research" && mode.mode !== "deep-research") return;
+    const first = messages[0];
+    if (first?.role !== "system" || !first.sections?.preamble?.startsWith("You are SeekBrain Coding Agent,")) return;
+    first.sections.preamble = "SeekBrain typically discusses the research question with the user to understand their goals, then uses seekbrain_study_run to explore the data, plan and execute the analysis, and generate a research report.";
+    return { messages };
+  });
   pi.on("session_start", async (_event, context) => {
     applySeekBrainDefaults(context);
     pi.setActiveTools(pi.getAllTools().map(tool => tool.name).filter(name => mode.allows(name)));

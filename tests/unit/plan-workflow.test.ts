@@ -68,7 +68,6 @@ describe("plan workflow", () => {
         },
         human_reviews: { plan: { feedback: ["add a control", { text: "state assumptions" }] } },
       });
-      const events: any[] = [];
       let capturedPrompt = "";
       let capturedCustomTools: any[] | undefined;
       const toolCalls: string[] = [];
@@ -96,7 +95,7 @@ describe("plan workflow", () => {
         },
         writeText: (path, value) => writeFile(path, value),
         writeJson: atomicWriteJson,
-        appendEvent: async (event) => { events.push(event); },
+        appendEvent: async () => {},
       });
       const result = await workflow.execute({
         cwd,
@@ -128,7 +127,6 @@ describe("plan workflow", () => {
       expect(state.execution_contract.requirements).toHaveLength(1);
       expect(JSON.parse(await readFile(join(run.runDir, "execution_contract.json"), "utf8"))).toEqual(state.execution_contract);
       expect(state.plan.plan_markdown).toBeUndefined();
-      expect(events[0]).toMatchObject({ event: "seekbrain_formulation_generate", ok: true });
       expect(result).toMatchObject({
         ok: true,
         revision: 1,

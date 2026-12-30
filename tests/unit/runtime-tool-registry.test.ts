@@ -8,7 +8,6 @@ import { createSystemTools } from "../../src/extension/runtime/stages/system-too
 import { createReviewTools } from "../../src/extension/runtime/stages/review-tools.ts";
 import { createCodeReviewTools } from "../../src/extension/runtime/stages/code-review-tools.ts";
 import { createResearchExecutionTools } from "../../src/extension/runtime/stages/research-execution-tools.ts";
-import { createFormulationTools } from "../../src/extension/runtime/stages/formulation-tools.ts";
 import { createCodeExecutionTools } from "../../src/extension/runtime/stages/code-execution-tools.ts";
 import { createValidationTools } from "../../src/extension/runtime/stages/validation-tools.ts";
 import { createFigureRefinementTools } from "../../src/extension/runtime/stages/figure-refinement-tools.ts";
@@ -111,8 +110,7 @@ describe("Phase 6 stage", () => {
 });
 
 describe("Phase 7 stages", () => {
-  it("own the five frozen standard analysis tool definitions", () => {
-    expect(createFormulationTools({} as any).map((tool) => tool.name)).toEqual(["seekbrain_formulation_generate"]);
+  it("own the standard analysis tool definitions", () => {
     expect(createCodeExecutionTools({} as any).map((tool) => tool.name)).toEqual(["seekbrain_code_execute"]);
     expect(createValidationTools({} as any).map((tool) => tool.name)).toEqual(["seekbrain_validation_run"]);
     expect(createFigureRefinementTools({} as any).map((tool) => tool.name)).toEqual(["seekbrain_figure_refine"]);

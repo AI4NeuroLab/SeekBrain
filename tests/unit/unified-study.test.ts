@@ -15,7 +15,7 @@ async function fixture(tasks: any[], behavior: (stage: string, input: any, attem
   const cwd = await mkdtemp(join(tmpdir(), "seekbrain014-flexible-")); dirs.push(cwd);
   const calls: any[] = [], counts = new Map<string, number>();
   let active = 0, peak = 0;
-  const workflow = new StudyWorkflow({ runAgent: async input => {
+  const workflow = new StudyWorkflow({ validationEnabled: async () => true, runAgent: async input => {
     calls.push(input);
     const id = input.run.state.task_id || "parent", key = `${input.stage}/${id}`;
     const attempt = (counts.get(key) || 0) + 1; counts.set(key, attempt);
@@ -297,15 +297,6 @@ describe("simplified study input/output and recovery", () => {
       if (stage === "code") { await writeFile(join(input.workDir, "cohort.tsv"), "donor\tn\na\t10\n"); return { decisions: { ready: true } }; }
     });
     expect((await f.workflow.execute(f.run)).graph.status).toBe("complete");
-  });
-
-  it("allows plan edits and re-formulates in place instead of requiring a new project", async () => {
-    const tasks = [task("a")], f = await fixture(tasks); await f.workflow.execute(f.run);
-    await writeFile(join(f.root, "plan.md"), "New comparison using existing donor data.");
-    expect((await f.workflow.execute(f.run)).needs_formulation).toBe(true);
-    tasks[0].instruction = "Updated analysis scope";
-    const result = await f.workflow.formulate(f.run);
-    expect(result.project_dir).toBe(f.root); expect(result.graph.tasks[0].status).toBe("pending");
   });
 
   it("rejects unsafe dependency graphs while allowing tasks without a validation template", () => {

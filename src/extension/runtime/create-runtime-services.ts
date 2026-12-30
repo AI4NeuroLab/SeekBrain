@@ -143,12 +143,12 @@ export function createRuntimeServices(deps: RuntimeServiceFactoryDependencies) {
       }));
     },
   });
-  // Pi registers its definitions once. Expose search to a model only when the
-  // resolved source can run it. Reading an already cached paper needs no source.
+  // Register once, then filter for each session and subagent.
   const literatureTools = (config?: Json) => {
     if (!config) return sharedLiteratureTools;
     const { provider, baseUrl } = formulationLiteratureConfig(config);
-    const available = provider !== "none" && (provider !== "ailab_rag" || Boolean(baseUrl.trim()));
+    if (provider === "none") return [];
+    const available = provider !== "ailab_rag" || Boolean(baseUrl.trim());
     return available ? sharedLiteratureTools : sharedLiteratureTools.filter(tool => tool.name !== "seekbrain_literature_search");
   };
   const sharedWebTools = createWebAccessTools({

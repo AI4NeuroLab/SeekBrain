@@ -79,14 +79,15 @@ for (const prompt of [
 }
 
 const entryPrompt = await readFile(new URL("prompts/research.md", root), "utf8");
-assert.match(entryPrompt, /request that only profiles a dataset/);
-assert.match(entryPrompt, /full request/);
-assert.match(entryPrompt, /seekbrain_plan_generate/);
-assert.match(entryPrompt, /seekbrain_formulation_generate/);
-assert.match(entryPrompt, /flexible execution DAG/);
-assert.match(entryPrompt, /Partial results are allowed/);
+const requestPrompt = await readFile(new URL("prompts/assistant.md", root), "utf8");
+assert.match(requestPrompt, /scientific question/);
+assert.match(requestPrompt, /clarify research requirements/);
+assert.deepEqual([...new Set(entryPrompt.match(/seekbrain_\w+/g))], [
+  "seekbrain_study_run", "seekbrain_plan_generate", "seekbrain_report_generate",
+]);
+assert.match(entryPrompt, /Bash, Python/);
 assert.doesNotMatch(entryPrompt, /seekbrain_creative_search|seekbrain_planning_assess|seekbrain_planning_peer_review/);
-for (const name of ["scientific_plan", "task_formulation", "study_report"]) await readFile(new URL(`prompts/${name}.md`, root), "utf8");
+for (const name of ["scientific_plan", "study_report"]) await readFile(new URL(`prompts/${name}.md`, root), "utf8");
 const routePrompt = await readFile(new URL("prompts/research_route.md", root), "utf8");
 assert.match(routePrompt, /Perform only three jobs:/);
 assert.match(routePrompt, /Classify the broad execution topology needed before Recipe retrieval/);

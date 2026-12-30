@@ -28,7 +28,7 @@ export interface RuntimeHookDependencies {
   numberValue(value: unknown): number;
 }
 
-const RUN_TOOLS = new Set(["seekbrain_research_start", "seekbrain_research_continue", "seekbrain_run_start", "seekbrain_run_resume"]);
+const RUN_TOOLS = new Set(["seekbrain_study_run", "seekbrain_plan_generate", "seekbrain_research_continue", "seekbrain_run_start", "seekbrain_run_resume"]);
 
 export function registerSeekBrainRuntimeHooks(pi: RuntimeHookAPI, dependencies: RuntimeHookDependencies): void {
   let sessionContext: any;
