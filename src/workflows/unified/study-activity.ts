@@ -2,8 +2,8 @@ import { basename, relative, resolve, isAbsolute } from "node:path";
 import type { Action, Phase, Stage, Status, StudyView } from "./activity-view.ts";
 
 type Json = Record<string, any>;
-const clean = (s: string) => s.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, " ").trim().slice(0, 90);
-const leaf = (path: unknown) => typeof path === "string" ? clean(basename(path.replaceAll("\\", "/"))) : "";
+const clean = (s: string, limit = 90) => s.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, " ").trim().slice(0, limit);
+const leaf = (path: unknown, limit?: number) => typeof path === "string" ? clean(basename(path.replaceAll("\\", "/")), limit) : "";
 
 // Only extract safe labels. Never forward script bodies, query strings, tool output or credentials.
 function commandLabel(command: unknown) {
@@ -21,7 +21,7 @@ function label(tool: string, args: Json, phase: Phase, planFile?: string): Pick<
   const path = leaf(args?.path);
   switch (tool) {
     case "read":
-      if (path === "SKILL.md") return { kind: "recipe", target: leaf(args.path.replace(/[\\/]SKILL\.md$/, "")) };
+      if (path === "SKILL.md") return { kind: "recipe", target: leaf(args.path.replace(/[\\/]SKILL\.md$/, ""), 255) };
       return { kind: /\.(png|jpe?g|webp|gif|svg)$/i.test(path) ? "image" : "read", target: path };
     case "write": case "edit": case "grep": return { kind: tool, target: path || undefined };
     case "ls": case "find": return { kind: "ls", target: (path || ".") + "/" };

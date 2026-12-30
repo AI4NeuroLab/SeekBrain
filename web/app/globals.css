@@ -2790,6 +2790,7 @@ span.token.table {
 .sb-actions { margin: 4px 0 3px 24px; border-left: 1px solid var(--border); padding-left: 14px; line-height: 1.8; }
 .sb-actions button, .sb-round { font-size: 12px; }
 .sb-action { display: flex; align-items: baseline; gap: 6px; }
+.sb-action[data-kind=recipe] { overflow-wrap: anywhere; }
 .sb-action span { width: 10px; flex-shrink: 0; font-size: 11px; text-align: center; }
 .sb-files { display: flex; flex-wrap: wrap; gap: 3px 14px; padding: 0 0 1px 39px; font: 12px/1.6 var(--font-mono); }
 .sb-files button { color: var(--accent); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

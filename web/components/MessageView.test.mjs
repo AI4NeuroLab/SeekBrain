@@ -1044,6 +1044,28 @@ test("study progress hides IDs and raw output, keeps finished stages collapsed a
   assert.doesNotMatch(html, /seekbrain_study_run|hidden-id|RAW OUTPUT|private\/project|data.csv/);
 });
 
+test("live study progress lists each consulted recipe while still grouping directories", () => {
+  const id = "study-recipes";
+  const message = { role: "assistant", model: "test", provider: "test", content: [
+    { type: "toolCall", toolCallId: id, toolName: "seekbrain_study_run", input: {} },
+  ] };
+  const actions = [
+    { kind: "ls", target: "a/", status: "complete" },
+    { kind: "ls", target: "b/", status: "complete" },
+    { kind: "recipe", target: "ns_first", status: "complete" },
+    { kind: "recipe", target: "ns_second", status: "complete" },
+  ];
+  const study = { root: "", stages: [
+    { phase: "Plan", status: "running", count: actions.length, start: Date.now(), files: [], actions },
+  ] };
+  const result = { role: "toolResult", toolCallId: id, content: [], details: { study } };
+  const html = renderMessage(message, { toolResults: new Map([[id, result]]) });
+  assert.match(html, /Explored 2 directories/);
+  assert.match(html, /Consulted recipe ns_first/);
+  assert.match(html, /Consulted recipe ns_second/);
+  assert.doesNotMatch(html, /Consulted 2 recipes/);
+});
+
 test("research start keeps the native tool preview and expandable inputs and output", t => {
   const id = "start-study-native";
   const name = "seekbrain_research_start";

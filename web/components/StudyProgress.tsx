@@ -29,7 +29,7 @@ function StageRow({ stage, root, onOpenFile, lang }: { stage: Stage; root: strin
     return () => clearInterval(timer);
   }, [running]);
 
-  const { visible, omitted } = actionRows(stage, full);
+  const { visible, omitted } = actionRows(stage, full, { keepRecipes: true });
   const warning = ["partial", "failed", "interrupted"].includes(stage.status);
   const count = stage.count;
   const files = expanded && full ? stage.files : stage.files.slice(0, 2);
@@ -47,9 +47,11 @@ function StageRow({ stage, root, onOpenFile, lang }: { stage: Stage; root: strin
     {expanded && <div className="sb-actions">
       {(omitted > 0 || (!full && visible.length < count)) && (full ? <div>{lang ? `省略 ${omitted} 次早期操作` : `${omitted} earlier actions omitted`}</div> :
         <button type="button" onClick={() => setFull(true)}>{[`Show all ${count} actions`, `显示全部 ${count} 次操作`, `顯示全部 ${count} 次操作`][lang]}</button>)}
-      {visible.map(({ action, count }, index) => <div key={index} className="sb-action" data-status={action.status}>
+      {visible.map(({ action, count }, index) => <div key={index} className="sb-action" data-status={action.status} data-kind={action.kind}>
         <span aria-hidden="true">{action.status === "running" ? "●" : action.status === "failed" ? "×" : "·"}</span>
-        {describe(action, count, locale)}
+        {describe(action.kind === "recipe"
+          ? { ...action, target: [lang ? "Recipe" : "recipe", action.target].filter(Boolean).join(" ") }
+          : action, count, locale)}
       </div>)}
       {running && stage.exporting && <div className="sb-action" data-status="running">{["Exporting PDF…", "正在导出 PDF…", "正在匯出 PDF…"][lang]}</div>}
     </div>}
