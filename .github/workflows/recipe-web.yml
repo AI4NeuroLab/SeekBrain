@@ -1,0 +1,44 @@
+name: Build v0.1.6 Web progress fix
+on:
+  push:
+    branches: [ci/recipe-window-016]
+permissions:
+  contents: read
+jobs:
+  web:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: linux-x64, runner: ubuntu-22.04}
+          - {target: linux-arm64, runner: ubuntu-24.04-arm}
+          - {target: darwin-x64, runner: macos-15-intel}
+          - {target: darwin-arm64, runner: macos-15}
+          - {target: win32-x64, runner: windows-2022}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 92e09374e6d22d525ec6c409a0da9d5de3cbe9c8
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.22.1'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            web/package-lock.json
+      - run: npm ci --include=optional --no-audit --no-fund
+      - run: npm --prefix web ci --no-audit --no-fund
+      - run: node --test tests/study-activity.test.mjs
+      - run: node --test components/MessageView.test.mjs
+        working-directory: web
+      - run: npm run web:build
+      - run: npm pack --ignore-scripts --silent
+      - uses: actions/upload-artifact@v6
+        with:
+          name: web-${{ matrix.target }}
+          path: seekbrain-0.1.6.tgz
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
