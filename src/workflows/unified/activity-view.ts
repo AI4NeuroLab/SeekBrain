@@ -75,15 +75,16 @@ export function describe(action: Action, count = 1, locale = "en") {
 }
 
 // In the full view each call is visible separately, including failed attempts.
-export function actionRows(stage: Stage, full: boolean) {
+export function actionRows(stage: Stage, full: boolean, { keepRecipes = false } = {}) {
   const rows: { action: Action; count: number }[] = [];
   for (const action of stage.actions) {
     const last = rows.at(-1);
-    if (!full && last && last.action.kind === action.kind && last.action.task === action.task &&
+    if (!full && !(keepRecipes && action.kind === "recipe") && last && last.action.kind === action.kind && last.action.task === action.task &&
         last.action.status === "complete" && action.status === "complete" &&
         (nouns[action.kind] || action.target === last.action.target)) last.count++;
     else rows.push({ action, count: 1 });
   }
-  const visible = full ? rows : rows.filter((row, i) => i >= rows.length - 5 || row.action.status === "running");
+  const visible = full ? rows : rows.filter((row, i) =>
+    i >= rows.length - 5 || row.action.status === "running" || (keepRecipes && row.action.kind === "recipe"));
   return { visible, omitted: stage.count - visible.reduce((n, row) => n + row.count, 0) };
 }

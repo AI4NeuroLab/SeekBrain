@@ -65,6 +65,21 @@ test("safe labels, grouping, failed attempts and Ctrl+O", () => {
   assert.doesNotMatch(full, /PRIVATE/);
 });
 
+test("Web progress keeps every recipe name, including repeats outside the recent rows", () => {
+  const activity = new StudyActivity(project, undefined, () => {});
+  const emit = activity.observe("Plan");
+  const longName = "ns_multi-" + "x".repeat(96);
+  const names = [longName, "ns_other", "ns_other"];
+  for (const name of names) call(emit, "read", { path: `/recipes/${name}/SKILL.md` });
+  for (let i = 0; i < 6; i++) call(emit, "write", { path: `file${i}` });
+  const stage = activity.finish("complete").stages[0];
+  const { visible, omitted } = actionRows(stage, false, { keepRecipes: true });
+  assert.deepEqual(visible.slice(0, 3).map(row => row.action.target), names);
+  assert.ok(visible.every(row => row.count === 1));
+  assert.equal(omitted, 1);
+  assert.equal(actionRows(stage, false).omitted, 4);
+});
+
 test("validation, retry, reuse and cancellation retain completed work independently", () => {
   const activity = new StudyActivity(project, undefined, () => { throw new Error("disconnected"); });
   activity.start("Plan");
