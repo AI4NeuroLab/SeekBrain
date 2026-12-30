@@ -1,0 +1,109 @@
+name: Prepare v0.1.6 Web-only refresh
+on:
+  push:
+    branches: [ci/recipe-pack-016]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [linux-x64, linux-arm64, darwin-arm64, darwin-x64, win32-x64]
+    env:
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52686141007
+          name: seekbrain-${{ matrix.target }}
+          path: previous
+      - name: Wait for corresponding native build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions/runs/52694031455"
+          test "$(gh api "$api" --jq .head_sha)" = "207228e697030bf59358a3aa961f43af51e4fd7f"
+          for i in {1..100}; do
+            if gh api "$api/artifacts" --jq '.artifacts[].name' | grep -Fxq "web-$TARGET"; then exit 0; fi
+            if [[ "$(gh api "$api" --jq .status)" == completed ]]; then break; fi
+            sleep 10
+          done
+          exit 1
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52694031455
+          name: web-${{ matrix.target }}
+      - run: python3 -u .github/recipe-ci/refresh.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: refresh-${{ matrix.target }}
+          path: out/*
+          compression-level: 0
+          retention-days: 7
+  assemble:
+    needs: package
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 92e09374e6d22d525ec6c409a0da9d5de3cbe9c8
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24.22.1'
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: refresh-*
+          path: releases/ci
+          merge-multiple: true
+      - run: |
+          node scripts/collect-release.mjs releases/ci
+          test "$(jq -r .sourceCommit releases/ci/release-manifest.json)" = "$(git rev-parse HEAD)"
+          python3 scripts/prepare-mirror.py releases/ci
+          cd releases/ci
+          sha256sum -c SHA256SUMS
+          sha256sum * > ../digests
+      - uses: actions/upload-artifact@v6
+        with:
+          name: digests
+          path: releases/digests
+          retention-days: 7
+      - uses: actions/upload-artifact@v6
+        with:
+          name: refreshed-release
+          path: releases/ci/*
+          compression-level: 0
+          retention-days: 7
+  stage:
+    needs: assemble
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: refreshed-release
+          path: assets
+      - name: Upload temporary copies to the existing v0.1.6 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test "$GH_REPO" = AI4NeuroLab/SeekBrain
+          test "$(gh api "repos/$GH_REPO/releases/tags/v0.1.6" --jq .id)" = 487725059
+          mkdir staged
+          for item in assets/seekbrain-0.1.6-* assets/*.json assets/SHA256SUMS; do
+            mv "$item" "staged/staged-92e09374-$(basename "$item")"
+          done
+          test "$(ls staged | wc -l)" = 17
+          gh release upload v0.1.6 staged/*
